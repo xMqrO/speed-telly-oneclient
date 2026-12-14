@@ -23,17 +23,19 @@ import net.minecraft.client.entity.EntityPlayerSP;
  * from a mouse. Every turn here is rounded to whole counts, with the
  * rounding remainder carried forward so the planned path is still followed
  * exactly over a run.
+ *
+ * The turn itself is applied exactly as planned. No idle wobble is added on
+ * top: a hand resting on a mouse does not shake the view, and a camera that
+ * drifts while the crosshair is supposed to be still is the least believable
+ * part of a synthetic bridge.
  */
 final class Legit {
     private static final String FILE_NAME = "speed-telly-legit.txt";
 
     private static boolean rotations = true;
     private static boolean humanClicks = true;
-    private static double tremorDegrees = 0.35D;
 
     private static double yawError, pitchError;
-    private static double phaseA, phaseB, phaseC;
-    private static long epoch = System.nanoTime();
 
     private Legit() {}
 
@@ -49,13 +51,11 @@ final class Legit {
                     String value = line.substring(eq + 1).trim();
                     if ("rotations".equals(key)) rotations = !"off".equalsIgnoreCase(value);
                     else if ("clicks".equals(key)) humanClicks = !"fast".equalsIgnoreCase(value);
-                    else if ("tremor".equals(key)) tremorDegrees = Legacy.clamp(number(value, 0.35D), 0D, 1.5D);
                 }
             }
         } catch (IOException | RuntimeException ex) {
             org.apache.logging.log4j.LogManager.getLogger("SpeedTelly").warn("Could not read legit preferences", ex);
         }
-        reroll();
     }
 
     static boolean rotations() { return rotations; }
@@ -73,33 +73,9 @@ final class Legit {
         save();
     }
 
-    static double tremor() { return tremorDegrees; }
-
-    static void setTremor(double degrees) {
-        tremorDegrees = Legacy.clamp(degrees, 0D, 1.5D);
-        save();
-    }
-
-    static void cycleTremor() {
-        double[] steps = {0D, 0.25D, 0.6D, 1.0D};
-        int at = 0;
-        for (int i = 0; i < steps.length; i++) {
-            if (Math.abs(steps[i] - tremorDegrees) < 0.001D) { at = i; break; }
-        }
-        setTremor(steps[(at + 1) % steps.length]);
-    }
-
+    /** Drop the sub-count remainder so a new run starts on the lattice. */
     static void reroll() {
         yawError = pitchError = 0;
-        epoch = System.nanoTime();
-        phaseA = dev.sprintbridge.core.AimRandom.current().nextDouble(0D, Math.PI * 2D);
-        phaseB = dev.sprintbridge.core.AimRandom.current().nextDouble(0D, Math.PI * 2D);
-        phaseC = dev.sprintbridge.core.AimRandom.current().nextDouble(0D, Math.PI * 2D);
-    }
-
-    static String tremorLabel() {
-        if (tremorDegrees == 0D) return "OFF";
-        return String.format(Locale.ROOT, "%.2f", tremorDegrees) + " deg";
     }
 
     static String sensitivityLine() {
@@ -120,9 +96,8 @@ final class Legit {
     }
 
     static void applyLook(EntityPlayerSP player, float yaw, float pitch) {
-        double seconds = (System.nanoTime() - epoch) * 1.0e-9D;
-        double dYaw = wrap(yaw - player.rotationYaw) + tremor(seconds, 1D);
-        double dPitch = Legacy.clamp(pitch, -90D, 90D) - player.rotationPitch + tremor(seconds, 0.7D);
+        double dYaw = wrap(yaw - player.rotationYaw);
+        double dPitch = Legacy.clamp(pitch, -90D, 90D) - player.rotationPitch;
         if (!rotations) {
             player.setAngles((float)(dYaw / 0.15D), (float)(-dPitch / 0.15D));
             yawError = pitchError = 0;
@@ -157,15 +132,6 @@ final class Legit {
         return wrapped;
     }
 
-    /** Three incommensurate hand-tremor tones; shared by every call so the camera wobbles instead of twitching. */
-    private static double tremor(double seconds, double scale) {
-        if (tremorDegrees == 0D) return 0D;
-        double n = Math.sin(seconds * 33.0D + phaseA) * 0.55D
-                + Math.sin(seconds * 51.7D + phaseB) * 0.30D
-                + Math.sin(seconds * 79.3D + phaseC) * 0.15D;
-        return n * tremorDegrees * scale;
-    }
-
     static long clickHoldNanos() {
         if (!humanClicks) return 12000000L;
         // Real button presses bottom out around 25 ms; 28-70 ms keeps the old
@@ -180,22 +146,9 @@ final class Legit {
     private static void save() {
         try {
             Legacy.writeString(file(), "rotations=" + (rotations ? "on" : "off") + "\n"
-                    + "clicks=" + (humanClicks ? "human" : "fast") + "\n"
-                    + "tremor=" + plain(tremorDegrees) + "\n");
+                    + "clicks=" + (humanClicks ? "human" : "fast") + "\n");
         } catch (IOException ex) {
             org.apache.logging.log4j.LogManager.getLogger("SpeedTelly").warn("Could not save legit preferences", ex);
-        }
-    }
-
-    private static String plain(double value) {
-        return value == Math.rint(value) ? Long.toString((long)value) : Double.toString(value);
-    }
-
-    private static double number(String value, double fallback) {
-        try {
-            return Double.parseDouble(value);
-        } catch (NumberFormatException ex) {
-            return fallback;
         }
     }
 }

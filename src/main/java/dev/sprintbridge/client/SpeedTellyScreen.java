@@ -62,6 +62,8 @@ final class SpeedTellyScreen extends GuiScreen {
             button(2, half + 4, 74, half, "");
             button(1, 0, 98, half, "");
             button(3, half + 4, 98, half, "");
+            button(4, 0, 158, half, "");
+            button(5, half + 4, 158, half, "");
             field = new GuiTextField(0, fontRendererObj, left + wide - 48, top + 120, 44, 16);
             field.setMaxStringLength(3);
             field.setText(Integer.toString(SprintBridge.settings().turnWhilePlacing()));
@@ -94,9 +96,8 @@ final class SpeedTellyScreen extends GuiScreen {
             button(35, 0, 142, wide, "Delete selected");
         } else if (page == LEGIT) {
             button(40, 0, 62, wide, "");
-            button(41, 0, 86, wide, "");
-            button(42, 0, 110, wide, "");
-            button(43, 0, 134, wide, "Reset to defaults");
+            button(42, 0, 86, wide, "");
+            button(43, 0, 110, wide, "Reset to defaults");
         }
         buttonList.add(new GuiButton(90, left, top + 184, wide, 20, "Done"));
     }
@@ -162,6 +163,14 @@ final class SpeedTellyScreen extends GuiScreen {
                 SprintBridge.toggleTurnDirection();
                 ok("Bridge will place toward the " + (SprintBridge.settings().turnRight() ? "right" : "left"));
                 return;
+            case 4:
+                SprintBridge.toggleFirstTelly();
+                ok(SprintBridge.firstTelly() ? "Runs start with a normal telly" : "Runs start with the 4B flat");
+                return;
+            case 5:
+                SprintBridge.toggleRelaxedPace();
+                ok("Speed pace: " + (SprintBridge.relaxedPace() ? "relaxed (one tick later)" : "normal"));
+                return;
             case 1: mc.displayGuiScreen(new OffsetScreen(this)); return;
             case 2:
                 SprintBridge.toggleBlockStacks();
@@ -183,15 +192,11 @@ final class SpeedTellyScreen extends GuiScreen {
         if (id == 40) {
             Legit.setRotations(!Legit.rotations());
             ok("Mouse-safe aim is " + (Legit.rotations() ? "on" : "off"));
-        } else if (id == 41) {
-            Legit.cycleTremor();
-            ok("Hand tremor: " + Legit.tremorLabel());
         } else if (id == 42) {
             Legit.setHumanClicks(!Legit.humanClicks());
             ok("Click hold is " + (Legit.humanClicks() ? "28-70 ms (human)" : "12 ms (fast)"));
         } else if (id == 43) {
             Legit.setRotations(true);
-            Legit.setTremor(0.35D);
             Legit.setHumanClicks(true);
             Legit.reroll();
             ok("Legit input reset to defaults");
@@ -366,10 +371,11 @@ final class SpeedTellyScreen extends GuiScreen {
             relabel(2, "Auto block switch: " + (s.changeBlocks() ? "ON" : "OFF"));
             relabel(1, "Edit offsets... (" + (s.centered() ? "Center" : "Side") + ")");
             relabel(3, SprintBridge.missQueued() ? "Miss queued (next jump)" : "Queue miss (next jump)");
+            relabel(4, "First jump: " + (SprintBridge.firstTelly() ? "TELLY" : "4B FLAT"));
+            relabel(5, "Speed pace: " + (SprintBridge.relaxedPace() ? "RELAXED" : "NORMAL"));
             drawCenteredString(fontRendererObj, "Last speed: " + SprintBridge.lastSpeed(), width / 2, top + 48, 0xeeeeee);
             drawCenteredString(fontRendererObj, clip("Last opener: " + SprintBridge.lastOpener()), width / 2, top + 60, 0xeeeeee);
-            drawString(fontRendererObj, "Last block extra turn", left + 2, top + 124, 0xffffff);
-            drawCenteredString(fontRendererObj, "Hover an option for a description", width / 2, top + 158, 0x999999);
+            drawString(fontRendererObj, "Turn", left + wide - 92, top + 124, 0xffffff);
         } else if (page == PRESETS) {
             drawCenteredString(fontRendererObj, "Quick presets", width / 2, top + 30, 0xffffff);
             drawCenteredString(fontRendererObj, "Saved in " + PRESET_FILE, width / 2, top + 42, 0x999999);
@@ -387,7 +393,6 @@ final class SpeedTellyScreen extends GuiScreen {
             relabel(35, name != null && name.equals(deleteArmed) ? "Confirm delete" : "Delete selected");
         } else if (page == LEGIT) {
             relabel(40, "Mouse-safe aim: " + (Legit.rotations() ? "ON" : "OFF"));
-            relabel(41, "Hand tremor: " + Legit.tremorLabel());
             relabel(42, "Click hold: " + (Legit.humanClicks() ? "HUMAN (28-70 ms)" : "FAST (12 ms)"));
             drawCenteredString(fontRendererObj, "Human input", width / 2, top + 28, 0xffffff);
             drawCenteredString(fontRendererObj, Legit.sensitivityLine(), width / 2, top + 42, 0xffff55);
@@ -404,7 +409,7 @@ final class SpeedTellyScreen extends GuiScreen {
             drawString(fontRendererObj, "5. Configs store named files per instance.", left + 8, top + 126, 0xffffff);
             drawString(fontRendererObj, "   Presets are quick slots kept in one file.", left + 8, top + 138, 0xaaaaaa);
             drawString(fontRendererObj, "Keybinds: Options > Controls > Movement.", left + 8, top + 154, 0xaaaaaa);
-            drawString(fontRendererObj, "Legit tab: mouse-safe aim, tremor, click hold.", left + 8, top + 166, 0xaaaaaa);
+            drawString(fontRendererObj, "Legit tab: mouse-safe aim and click hold.", left + 8, top + 166, 0xaaaaaa);
         } else if (page == CREDITS) {
             if (CreditArtwork.available()) {
                 CreditArtwork.draw(width / 2, top + 50, Math.min(wide, 270), 400, 720, 230);
@@ -464,6 +469,8 @@ final class SpeedTellyScreen extends GuiScreen {
                 case 1: return "Open the offset editor to fine-tune aim, turns and landing.";
                 case 2: return "Switch to the next hotbar block stack automatically between runs.";
                 case 3: return "Make the next jump miss on purpose, to practice recovery.";
+                case 4: return "Start the run with a normal speed telly instead of the 4B flat. Click to switch back.";
+                case 5: return "Relaxed starts the placement turn one tick later and spreads the clicks. Click for the original pace.";
                 default: return null;
             }
         }
@@ -491,9 +498,8 @@ final class SpeedTellyScreen extends GuiScreen {
         if (page == LEGIT) {
             switch (id) {
                 case 40: return "Rounds every turn to whole mouse counts at your sensitivity. A rotation off that grid cannot come from a mouse.";
-                case 41: return "Low-amplitude hand wobble mixed into the aim curve. Off/0.25/0.6/1.0 degrees.";
                 case 42: return "Human holds the use button 28-70 ms. Fast restores the original 12 ms pulse.";
-                case 43: return "Mouse-safe aim on, tremor 0.35, human click hold.";
+                case 43: return "Mouse-safe aim on, human click hold.";
                 default: return null;
             }
         }
