@@ -154,7 +154,10 @@ public final class SprintBridge {
     private static boolean tightRebound, reboundDiagonal, reboundAirDiagonal, reboundAirBack, reboundAirSide;
     private static final int ENTRY_TICKS = 3;
     private static final int FIRST_CONTACT_TICKS = 4;
-    private static final int RELAXED_ENTRY_TICKS = FIRST_CONTACT_TICKS + 1;
+    // Super legit pace: stretches the entry sweep from three ticks to six, so
+    // the mouse turns half as fast and the clicks spread through the flight.
+    // Falls back to the normal sweep per jump if the landing can't be reached.
+    private static final int RELAXED_ENTRY_TICKS = 6;
     private static double speedStrokeMix;
 
     // Human-like micro variation so placements don't land on the exact same
@@ -2457,13 +2460,13 @@ public final class SprintBridge {
 
     private static ClassicPlan planClassic(boolean immediate) {
         int baseEntry = ordinarySpeed ? (immediate || fourBlockSpeed ? ENTRY_TICKS : FIRST_CONTACT_TICKS) : 0;
-        // A four-tick sweep turns a quarter slower than the three-tick default.
-        // The heading still arrives on the first face; the contacts just spread
-        // further into the flight instead of bursting through the first half.
-        // Only taken when the landing still reaches the front edge, so a short
-        // jump keeps the proven three-tick stroke.
+        // Super legit pace: the entry sweep takes six ticks instead of three,
+        // so the camera turns half as fast and the five clicks spread further
+        // into the flight. The sweep and the first contact land on the same tick,
+        // so the crosshair is on target before the use press. Falls back to the
+        // normal three-tick sweep per jump when the landing can't be reached.
         if (relaxedPace && ordinarySpeed && !immediate && !fourBlockSpeed) {
-            ClassicPlan slower = planClassicWithEntry(immediate, RELAXED_ENTRY_TICKS, RELAXED_ENTRY_TICKS - 1);
+            ClassicPlan slower = planClassicWithEntry(immediate, RELAXED_ENTRY_TICKS, RELAXED_ENTRY_TICKS);
             if (slower != null && slower.landingAdvance() >= BridgeAim.CLASSIC_FRONT_EDGE - landingInset - .12
                     && slower.launchReserve() >= -.10) return slower;
         }

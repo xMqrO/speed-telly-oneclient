@@ -9,6 +9,7 @@ The mod runs the original sprint → jump → bridge timing, with the settings s
 Open the menu with the `ST` button on the vanilla Controls screen, the configured menu key (`Right Shift` by default), or the Up Arrow in game for credits.
 
 - **Main** — place direction, automatic block switching, queued miss, and the extra turn on the last block. Hover any option for a one-line explanation.
+- **Super legit config** — turn `First jump: TELLY` on and `Speed pace: RELAXED` on. Relaxed stretches the entry sweep from three ticks to six, so the mouse turns half as fast and the clicks spread through the flight instead of bursting at the start. It falls back to the normal sweep on any jump where the slow sweep can't reach the landing edge.
 - **Presets** — quick slots saved together in `config/speed-telly-presets.json`.
 - **Configs** — named config files stored in the instance's `config/speed-telly/` folder. Save, load, and delete (with confirmation) in game.
 - **Help** — keybinds and the basic sequence.
