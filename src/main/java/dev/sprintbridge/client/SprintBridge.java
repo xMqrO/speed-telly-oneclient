@@ -206,8 +206,11 @@ public final class SprintBridge {
     }
 
     public static boolean controlsLook() {
-        return FINISH.looking() || held() && (sweep.active() || CYCLE.backward() || pitchArc.active() && (opener || openingLedge != null));
+        return FINISH.looking() || triggerDown() && held() && (sweep.active() || CYCLE.backward() || pitchArc.active() && (opener || openingLedge != null));
     }
+
+    // The hold/trigger key. Releasing it must release the camera at once.
+    private static boolean triggerDown() { return activate != null && activate.isKeyDown(); }
 
     public static void frameLook(Minecraft client, float partialTicks) {
         if (client == null || client.thePlayer == null || client.theWorld == null) return;
@@ -216,7 +219,7 @@ public final class SprintBridge {
             FINISH.render(partialTicks);
             return;
         }
-        if (!held()) return;
+        if (!held() || !triggerDown()) return;
         advance(tickSample + Math.min(STEP - 1, (int) (partialTicks * STEP)));
     }
 
@@ -265,6 +268,9 @@ public final class SprintBridge {
     }
 
     private static void applySample(Minecraft client, long press) {
+        // No synthetic look once the trigger is up: releasing the key stops the
+        // camera immediately instead of finishing the turn.
+        if (!triggerDown()) return;
         if (pendingEntryStart >= 0 && sample >= pendingEntryStart) {
             long start = pendingEntryStart;
             pendingEntryStart = -1;
@@ -894,6 +900,14 @@ public final class SprintBridge {
             return;
         }
         boolean mainHeld = activate.isKeyDown();
+        if (!mainHeld) {
+            // Releasing the trigger stops the turn instantly. Drop any live sweep so
+            // it cannot resume or snap when the key is pressed again.
+            sweep.clear();
+            pitchArc.clear();
+            releasedTurnout = false;
+            releaseYawDelta = 0;
+        }
         boolean flatHeld = flats.isKeyDown();
         if (runner == null) {
             // The main key is a hold buffer. Airborne presses acquire no input or camera
@@ -968,7 +982,10 @@ public final class SprintBridge {
         if (!flatWasHeld && (flatPress || flatHeld)) queuedFlat = true;
         flatWasHeld = flatHeld;
         if (!mainHeld && !flatHeld && !queuedFlat && returning && classicTurnout && !releasedTurnout) {
-            finishClassicOnAxis();
+            // Released mid-turnout: stop the turn where it is instead of easing the
+            // camera onto the bridge axis.
+            sweep.clear();
+            pitchArc.clear();
         }
         if (CYCLE.stage() == Stage.STOPPED) {
             queuedFlat = false;
@@ -1597,23 +1614,6 @@ public final class SprintBridge {
         return spread == 0 ? forwardYaw : forwardYaw + (float)(spread * AimRandom.current().nextDouble(-1, 1));
     }
 
-    // A release can arrive after the fifth click has already started the ordinary
-    // turnout. Blend the remaining yaw onto the bridge axis without restarting it.
-    private static void finishClassicOnAxis() {
-        releasedTurnout = true;
-        float heading = releaseHeading();
-        pendingEntryStart = -1;
-        if (sweep.active()) {
-            float end = sweep.yaw(1);
-            releaseYawDelta = near(end, heading) - end;
-            releaseBlendStart = sample;
-        } else {
-            float current = runner.rotationYaw, target = near(current, heading);
-            if (Math.abs(target - current) > .01f) {
-                sweep.begin(sample, 2 * STEP, current, runner.rotationPitch, target, runner.rotationPitch);
-            }
-        }
-    }
 
     private static void turnForward() {
         if (returning) return;
@@ -2697,6 +2697,7 @@ public final class SprintBridge {
     }
 
     private static void animateMiss() {
+        if (!triggerDown()) return;
         if (!returning) {
             long now = Legacy.clamp(sample, missStart, missExit);
             double progress = (now - missStart) / (double)(missExit - missStart);
