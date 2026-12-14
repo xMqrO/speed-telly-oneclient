@@ -77,6 +77,7 @@ final class PresetBook {
     }
 
     private void commit(Map<String, SprintBridge.Settings> next) throws IOException {
+        Files.createDirectories(file.getParent());
         Path temp = Files.createTempFile(file.getParent(), "speed-telly-presets-", ".tmp");
         try {
             Legacy.writeString(temp, GSON.toJson(next), StandardCharsets.UTF_8);

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "sprintbridge",
-  "version": "1.7.13+oneclient.2",
+  "version": "1.7.13+oneclient.3",
   "name": "Speed Telly",
   "description": "Hold a key to run a timed sprint, jump and bridge sequence.",
   "authors": [

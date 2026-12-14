@@ -4,6 +4,18 @@ Unofficial Fabric port of [Speed Telly](https://github.com/DanielAtiasYT/speed-t
 
 The mod runs the original sprint → jump → bridge timing, with the settings screen, offset editor, presets, camera lock and credits restored.
 
+## Using the menu
+
+Open the menu with the `ST` button on the vanilla Controls screen, the configured menu key (`Right Shift` by default), or the Up Arrow in game for credits.
+
+- **Main** — place direction, automatic block switching, queued miss, and the extra turn on the last block. Hover any option for a one-line explanation.
+- **Presets** — quick slots saved together in `config/speed-telly-presets.json`.
+- **Configs** — named config files stored in the instance's `config/speed-telly/` folder. Save, load, and delete (with confirmation) in game.
+- **Help** — keybinds and the basic sequence.
+- **Credits** — authors and license.
+
+Both presets and config files store the full setup, including the offset profile. Configs use the relative path `config/speed-telly`, so each instance keeps its own files.
+
 ## Layout
 
 | Path | Contents |

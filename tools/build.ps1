@@ -1,5 +1,5 @@
 param(
-    [string]$Version = "1.7.13+oneclient.2",
+    [string]$Version = "1.7.13+oneclient.3",
     [string]$InstanceDir = (Join-Path $env:APPDATA "PrismLauncher\instances\OneClient 1.8.9"),
     [string]$LibrariesDir = (Join-Path $env:APPDATA "PrismLauncher\libraries"),
     [string]$ForgeBinKey = "1.8.9-11.15.1.2318-1.8.9",
