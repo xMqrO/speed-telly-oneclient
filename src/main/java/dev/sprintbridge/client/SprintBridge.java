@@ -14,6 +14,12 @@ import dev.sprintbridge.core.AimRandom;
 import static dev.sprintbridge.client.Legacy.*;
 
 
+import com.sun.jna.platform.win32.User32;
+import org.lwjgl.input.Keyboard;
+
+import java.awt.Robot;
+import java.awt.event.KeyEvent;
+
 import dev.sprintbridge.core.BridgeCycle;
 import dev.sprintbridge.core.BridgeCycle.Stage;
 import dev.sprintbridge.core.ClickCadence;
@@ -31,6 +37,15 @@ import java.util.HashSet;
 import java.util.Set;
 
 public final class SprintBridge {
+
+    private static final Robot robot;
+    static {
+        Robot r = null;
+        try {
+            r = new Robot();
+        } catch (Exception ignored) {}
+        robot = r;
+    }
 
     public static final BridgeCycle CYCLE = new BridgeCycle();
     private static KeyBinding activate, unbraked, flats, clutchHH, toggleDirection;
@@ -57,6 +72,12 @@ public final class SprintBridge {
     // slowly and the clicks spread through the flight. Really slow compared to speed telly.
     // Configurable: 3 (speed telry speed) -> 6 (relaxed) -> 8 (default) -> 12 (really slow).
     private static int normalTelryEntryTicks = 8;
+    // Caps Lock suppression: while holding the bridge trigger (Caps Lock),
+    // the Caps Lock state is suppressed so you don't type in all-caps in chat.
+    // Restored to its original state when you release the key.
+    private static boolean capsLockSuppressed = false;
+    private static boolean capsLockWasOn = false;
+    private static boolean activateWasDown = false;
     static final int DEFAULT_PLACEMENT_TURN = 94;
     private static int placementTurnAmount = DEFAULT_PLACEMENT_TURN, segmentTurnAmount;
     private static boolean segmentPlacementTurn;
@@ -773,7 +794,7 @@ public final class SprintBridge {
 
     static KeyBinding classicStyle;
     static void init() {
-        activate = bind("hold", org.lwjgl.input.Keyboard.KEY_B);
+        activate = bind("hold", 58); // KEY_CAPSLOCK
         unbraked = bind("unbraked", org.lwjgl.input.Keyboard.KEY_V);
         flats = bind("flat", org.lwjgl.input.Keyboard.KEY_N);
         clutchHH = bind("clutch_hh", org.lwjgl.input.Keyboard.KEY_NONE);
@@ -1087,6 +1108,19 @@ public final class SprintBridge {
         runner = null;
         world = null;
         stopNormalTelly();
+        // Restore Caps Lock state when the bridge segment ends
+        if (capsLockSuppressed && capsLockWasOn) {
+            toggleCapsLock();
+        }
+        capsLockSuppressed = false;
+        capsLockWasOn = false;
+    }
+
+    private static void toggleCapsLock() {
+        if (robot != null) {
+            robot.keyPress(KeyEvent.VK_CAPS_LOCK);
+            robot.keyRelease(KeyEvent.VK_CAPS_LOCK);
+        }
     }
 
     private static void beforePick(Minecraft client) {
@@ -1101,7 +1135,25 @@ public final class SprintBridge {
         while (classicStyle.isPressed()) { if (activeWorld(client)) toggleClassicStyle(); }
         if (queuedMissPlayer != client.thePlayer) queuedMissPlayer = null;
         // This binding is level-triggered. Drain its vanilla press counter as well.
-        if (activate != null) while (activate.isPressed()) { }
+        if (activate != null) {
+            boolean nowDown = activate.isKeyDown();
+            boolean justPressed = nowDown && !activateWasDown;
+            activateWasDown = nowDown;
+            while (activate.isPressed()) { }
+            if (justPressed) {
+                // Suppress Caps Lock while bridging so you don't type in all-caps
+                // in chat when you release the key.
+                short state = User32.INSTANCE.GetAsyncKeyState(0x14); // VK_CAPITAL toggle state
+                boolean isOn = (state & 0x0001) != 0;
+                if (isOn) {
+                    capsLockWasOn = true; // was ON, OS just toggled to OFF
+                } else {
+                    toggleCapsLock(); // was OFF, OS toggled to ON, turn it back OFF
+                    capsLockWasOn = false;
+                }
+                capsLockSuppressed = true;
+            }
+        }
         boolean fourPressed = false;
         while (unbraked != null && unbraked.isPressed()) fourPressed = true;
         boolean down = unbraked != null && unbraked.isKeyDown();
