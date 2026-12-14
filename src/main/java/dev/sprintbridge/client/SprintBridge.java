@@ -5,6 +5,7 @@ import net.minecraft.client.entity.EntityPlayerSP;
 import net.minecraft.client.multiplayer.WorldClient;
 import net.minecraft.client.settings.*;
 import net.minecraft.block.*;
+import net.minecraft.block.material.Material;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.entity.player.InventoryPlayer;
 import net.minecraft.item.*;
@@ -33,7 +34,7 @@ public final class SprintBridge {
 
     public static final BridgeCycle CYCLE = new BridgeCycle();
     private static KeyBinding activate, unbraked, flats, clutchHH, toggleDirection;
-    private static KeyBinding toggleBlocks, openSettings, queueMissKey;
+    private static KeyBinding toggleBlocks, openSettings, queueMissKey, clutchSave;
     private static EntityPlayerSP queuedMissPlayer;
     private static boolean missThisSegment, missedClick;
     private static long missStart = -1, missExit;
@@ -49,6 +50,7 @@ public final class SprintBridge {
     private static final Path PLACEMENT_TURN_PREFERENCE = new java.io.File(Minecraft.getMinecraft().mcDataDir,"config").toPath().resolve("speed-telly-placement-turn.txt");
     private static final Path FIRST_JUMP_PREFERENCE = new java.io.File(Minecraft.getMinecraft().mcDataDir,"config").toPath().resolve("speed-telly-first-jump.txt");
     private static final Path PACE_PREFERENCE = new java.io.File(Minecraft.getMinecraft().mcDataDir,"config").toPath().resolve("speed-telly-pace.txt");
+    private static final Path NORMAL_BRIDGE_PREFERENCE = new java.io.File(Minecraft.getMinecraft().mcDataDir,"config").toPath().resolve("speed-telly-normal-bridge.txt");
     private static boolean firstTelly = true, relaxedPace = true;
     static final int DEFAULT_PLACEMENT_TURN = 94;
     private static int placementTurnAmount = DEFAULT_PLACEMENT_TURN, segmentTurnAmount;
@@ -66,6 +68,12 @@ public final class SprintBridge {
     private static boolean flatSpeed, recoveringAfterFlat;
     private static boolean secondSpeedAfterFlat, straightPlacement;
     private static float previousSideClassicYaw;
+    // Clutch / void save: active when the clutch key is held and the player is
+    // falling with no block below. Looks straight down and places blocks under
+    // the feet at human pace until the player lands or releases the key.
+    private static boolean clutchSaving = false;
+    private static long clutchLastPlaceNanos = 0;
+    private static boolean normalBridge = false;
     private static FlatBridge flat, chainedRow;
     private static long sprintStrafeTick = Long.MIN_VALUE;
     private static int sprintStrafeKey;
@@ -342,9 +350,26 @@ public final class SprintBridge {
         }
     }
 
+    private static long normalBridgeLastPlaceNanos = 0;
+
     public static void nextInputs(Minecraft client) {
         if (client == null || client.thePlayer == null || client.theWorld == null) return;
         inputReady = false;
+        // Normal telly bridge: continuous placement while walking forward,
+        // simpler than speed telly - no complex timing, just place at human pace.
+        if (normalBridge && activate.isKeyDown() && client.thePlayer.onGround
+                && client.inGameHasFocus && client.currentScreen == null) {
+            client.entityRenderer.getMouseOver(1);
+            if (beforeInput(client)) {
+                long now = System.nanoTime();
+                if (normalBridgeLastPlaceNanos == 0 || now - normalBridgeLastPlaceNanos >= 250_000_000L) {
+                    if (UseClick.press(client)) {
+                        normalBridgeLastPlaceNanos = now;
+                    }
+                }
+            }
+            return;
+        }
         boolean wasPlacing = CYCLE.backward();
         beforePick(client);
         if (held() && flatJump && CYCLE.backward()) {
@@ -633,6 +658,7 @@ public final class SprintBridge {
         unbraked = bind("unbraked", org.lwjgl.input.Keyboard.KEY_V);
         flats = bind("flat", org.lwjgl.input.Keyboard.KEY_N);
         clutchHH = bind("clutch_hh", org.lwjgl.input.Keyboard.KEY_NONE);
+        clutchSave = bind("clutch_save", org.lwjgl.input.Keyboard.KEY_C);
         toggleDirection = bind("turn_direction", org.lwjgl.input.Keyboard.KEY_RBRACKET);
         toggleBlocks = bind("blocks_changer", 0);
         classicStyle = bind("classic_style", org.lwjgl.input.Keyboard.KEY_LBRACKET);
@@ -642,6 +668,7 @@ public final class SprintBridge {
         placeRight = readPreference(TURN_PREFERENCE, "right");
         firstTelly = !"flat".equals(readPreferenceValue(FIRST_JUMP_PREFERENCE));
         relaxedPace = !"normal".equals(readPreferenceValue(PACE_PREFERENCE));
+        normalBridge = "on".equals(readPreferenceValue(NORMAL_BRIDGE_PREFERENCE));
         if (Files.exists(OFFSET_FILE)) {
             try { offsets = OffsetProfile.readActive(OFFSET_FILE); }
             catch (IOException ex) { org.apache.logging.log4j.LogManager.getLogger("SpeedTelly").warn("Could not read offset preset", ex); }
@@ -790,6 +817,13 @@ public final class SprintBridge {
     static void toggleRelaxedPace() {
         relaxedPace = !relaxedPace;
         savePreference(PACE_PREFERENCE, relaxedPace ? "relaxed" : "normal");
+    }
+
+    static boolean normalBridge() { return normalBridge; }
+
+    static void toggleNormalBridge() {
+        normalBridge = !normalBridge;
+        savePreference(NORMAL_BRIDGE_PREFERENCE, normalBridge ? "on" : "off");
     }
 
     static Settings presetSnapshot() {
@@ -945,6 +979,7 @@ public final class SprintBridge {
         if (!activeWorld(client)) {
             FINISH.reset();
             while (clutchHH != null && clutchHH.isPressed()) { }
+            while (clutchSave != null && clutchSave.isPressed()) { }
             if (runner != null) clear();
             return;
         }
@@ -954,6 +989,36 @@ public final class SprintBridge {
             tryLateClick(client);
             return;
         }
+        // Clutch / void save: clutch key held, falling, no block below within
+        // three blocks. Look straight down and place blocks under the feet at
+        // human pace until landing or key release.
+        if (clutchSave != null && clutchSave.isKeyDown() && runner != null && !runner.onGround) {
+            double vy = getVelocity(runner).y;
+            if (vy < 0) {
+                int feetY = (int)Math.floor(runner.posY);
+                boolean hasSupport = false;
+                for (int y = feetY; y > feetY - 4; y--) {
+                    BlockPos pos = new BlockPos((int)Math.floor(runner.posX), y, (int)Math.floor(runner.posZ));
+                    IBlockState state = world.getBlockState(pos);
+                    if (state.getBlock().getMaterial() != Material.air) {
+                        hasSupport = true;
+                        break;
+                    }
+                }
+                if (!hasSupport) {
+                    clutchSaving = true;
+                    applyLook(runner.rotationYaw, 90.0f);
+                    long now = System.nanoTime();
+                    if (clutchLastPlaceNanos == 0 || now - clutchLastPlaceNanos >= 200_000_000L) {
+                        if (UseClick.press(client)) {
+                            clutchLastPlaceNanos = now;
+                        }
+                    }
+                    return;
+                }
+            }
+        }
+        clutchSaving = false;
         boolean mainHeld = activate.isKeyDown();
         if (!mainHeld) {
             // Releasing the trigger stops the turn instantly. Drop any live sweep so

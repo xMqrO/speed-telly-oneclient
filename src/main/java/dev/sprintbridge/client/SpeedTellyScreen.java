@@ -64,6 +64,8 @@ final class SpeedTellyScreen extends GuiScreen {
             button(3, half + 4, 98, half, "");
             button(4, 0, 158, half, "");
             button(5, half + 4, 158, half, "");
+            button(6, 0, 120, half - 48, "");
+            button(7, half - 44, 120, half - 48, "");
             field = new GuiTextField(0, fontRendererObj, left + wide - 48, top + 120, 44, 16);
             field.setMaxStringLength(3);
             field.setText(Integer.toString(SprintBridge.settings().turnWhilePlacing()));
@@ -170,6 +172,13 @@ final class SpeedTellyScreen extends GuiScreen {
             case 5:
                 SprintBridge.toggleRelaxedPace();
                 ok("Speed pace: " + (SprintBridge.relaxedPace() ? "relaxed (one tick later)" : "normal"));
+                return;
+            case 6:
+                SprintBridge.toggleNormalBridge();
+                ok("Normal bridge: " + (SprintBridge.normalBridge() ? "ON" : "OFF"));
+                return;
+            case 7:
+                ok("Clutch save bound to C key. Hold C while falling with no block below to place blocks under your feet.");
                 return;
             case 1: mc.displayGuiScreen(new OffsetScreen(this)); return;
             case 2:
@@ -373,6 +382,8 @@ final class SpeedTellyScreen extends GuiScreen {
             relabel(3, SprintBridge.missQueued() ? "Miss queued (next jump)" : "Queue miss (next jump)");
             relabel(4, "First jump: " + (SprintBridge.firstTelly() ? "TELLY" : "4B FLAT"));
             relabel(5, "Speed pace: " + (SprintBridge.relaxedPace() ? "RELAXED" : "NORMAL"));
+            relabel(6, "Normal bridge: " + (SprintBridge.normalBridge() ? "ON" : "OFF"));
+            relabel(7, "Clutch save: C key");
             drawCenteredString(fontRendererObj, "Last speed: " + SprintBridge.lastSpeed(), width / 2, top + 48, 0xeeeeee);
             drawCenteredString(fontRendererObj, clip("Last opener: " + SprintBridge.lastOpener()), width / 2, top + 60, 0xeeeeee);
             drawString(fontRendererObj, "Turn", left + wide - 92, top + 124, 0xffffff);
@@ -471,6 +482,8 @@ final class SpeedTellyScreen extends GuiScreen {
                 case 3: return "Make the next jump miss on purpose, to practice recovery.";
                 case 4: return "Start the run with a normal speed telly instead of the 4B flat. Click to switch back.";
                 case 5: return "Relaxed stretches the entry sweep from three ticks to six, so the mouse turns half as fast and the clicks spread through the flight. Click for the original sweep.";
+                case 6: return "Normal telly bridge: place blocks continuously while walking forward looking at the edge. Simpler than speed telly, no complex timing. Hold the main bridge key and walk.";
+                case 7: return "Clutch save: hold the C key while falling with no block below to place blocks under your feet at human pace until you land.";
                 default: return null;
             }
         }
