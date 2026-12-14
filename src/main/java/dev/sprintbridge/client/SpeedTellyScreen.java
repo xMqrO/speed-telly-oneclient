@@ -175,14 +175,14 @@ final class SpeedTellyScreen extends GuiScreen {
                 return;
             case 6:
                 SprintBridge.toggleNormalTelly();
-                boolean telryOn = SprintBridge.normalTelly();
-                int telrySpeed = SprintBridge.normalTelrySpeed();
-                String telryMsg = telryOn ? ("SLOW (" + telrySpeed + " ticks)") : "OFF";
-                ok("Normal telry: " + telryMsg);
+                boolean tellyOn = SprintBridge.normalTelly();
+                int tellySpeed = SprintBridge.normalTellySpeed();
+                String tellyMsg = tellyOn ? ("SLOW (" + tellySpeed + " ticks)") : "OFF";
+                ok("Normal telly: " + tellyMsg);
                 return;
             case 7:
-                SprintBridge.cycleNormalTelrySpeed();
-                ok("Normal telry speed: " + SprintBridge.normalTelrySpeed() + " ticks per entry sweep");
+                SprintBridge.cyclenormalTellySpeed();
+                ok("Normal telly speed: " + SprintBridge.normalTellySpeed() + " ticks per entry sweep");
                 return;
             case 1: mc.displayGuiScreen(new OffsetScreen(this)); return;
             case 2:
@@ -386,11 +386,11 @@ final class SpeedTellyScreen extends GuiScreen {
             relabel(3, SprintBridge.missQueued() ? "Miss queued (next jump)" : "Queue miss (next jump)");
             relabel(4, "First jump: " + (SprintBridge.firstTelly() ? "TELLY" : "4B FLAT"));
             relabel(5, "Speed pace: " + (SprintBridge.relaxedPace() ? "RELAXED" : "NORMAL"));
-            boolean telryOn = SprintBridge.normalTelly();
-            int telrySpeed = SprintBridge.normalTelrySpeed();
-            String telryMsg = telryOn ? ("SLOW (" + telrySpeed + "t)") : "OFF";
-            relabel(6, "Normal telry: " + telryMsg);
-            relabel(7, "Speed: " + telrySpeed + "t");
+            boolean tellyOn = SprintBridge.normalTelly();
+            int tellySpeed = SprintBridge.normalTellySpeed();
+            String tellyMsg = tellyOn ? ("SLOW (" + tellySpeed + "t)") : "OFF";
+            relabel(6, "Normal telly: " + tellyMsg);
+            relabel(7, "Speed: " + tellySpeed + "t");
             drawCenteredString(fontRendererObj, "Last speed: " + SprintBridge.lastSpeed(), width / 2, top + 48, 0xeeeeee);
             drawCenteredString(fontRendererObj, clip("Last opener: " + SprintBridge.lastOpener()), width / 2, top + 60, 0xeeeeee);
             drawString(fontRendererObj, "Turn", left + wide - 92, top + 124, 0xffffff);
@@ -489,8 +489,8 @@ final class SpeedTellyScreen extends GuiScreen {
                 case 3: return "Make the next jump miss on purpose, to practice recovery.";
                 case 4: return "Start the run with a normal speed telly instead of the 4B flat. Click to switch back.";
                 case 5: return "Relaxed stretches the entry sweep from three ticks to six, so the mouse turns half as fast and the clicks spread through the flight. Click for the original sweep.";
-                case 6: return "Normal telry: ON/OFF toggle. Entry sweep takes N ticks instead of 3. Default 8 ticks (speed telry = 3). Higher = slower.";
-                case 7: return "Cycle normal telry entry sweep speed: 3 (speed telry) -> 6 (relaxed) -> 8 (default) -> 12 (really slow) -> 3.";
+                case 6: return "Normal telly: ON/OFF toggle. Entry sweep takes N ticks instead of 3. Default 8 ticks (speed telly = 3). Higher = slower.";
+                case 7: return "Cycle Normal telly entry sweep speed: 3 (speed telly) -> 6 (relaxed) -> 8 (default) -> 12 (really slow) -> 3.";
                 default: return null;
             }
         }
@@ -526,3 +526,4 @@ final class SpeedTellyScreen extends GuiScreen {
         return null;
     }
 }
+

@@ -70,8 +70,8 @@ public final class SprintBridge {
     private static boolean firstTelly = true, relaxedPace = true, normalTelly;
     // Normal telly: entry sweep takes N ticks instead of 3, so the camera turns
     // slowly and the clicks spread through the flight. Really slow compared to speed telly.
-    // Configurable: 3 (speed telry speed) -> 6 (relaxed) -> 8 (default) -> 12 (really slow).
-    private static int normalTelryEntryTicks = 8;
+    // Configurable: 3 (speed telly speed) -> 6 (relaxed) -> 8 (default) -> 12 (really slow).
+    private static int normalTellyEntryTicks = 8;
     // Caps Lock suppression: while holding the bridge trigger (Caps Lock),
     // the Caps Lock state is suppressed so you don't type in all-caps in chat.
     // Restored to its original state when you release the key.
@@ -459,7 +459,7 @@ public final class SprintBridge {
             normalTellyTurnStart = tickSample;
             normalTellyFromYaw = player.rotationYaw;
             normalTellyFromPitch = player.rotationPitch;
-            normalTellyTurnTicks = normalTelryEntryTicks;
+            normalTellyTurnTicks = normalTellyEntryTicks;
         } else if (lane != normalTellyLane) {
             // Drifted off the straight line — stop.
             stopNormalTelly();
@@ -486,7 +486,7 @@ public final class SprintBridge {
             normalTellyFromPitch = player.rotationPitch;
             normalTellyToYaw = targetYaw;
             normalTellyToPitch = targetPitch;
-            normalTellyTurnTicks = normalTelryEntryTicks;
+            normalTellyTurnTicks = normalTellyEntryTicks;
             normalTellyTurn.begin(tickSample, normalTellyTurnTicks * STEP,
                     normalTellyFromYaw, normalTellyFromPitch, normalTellyToYaw, normalTellyToPitch);
             normalTellyTurn.useEvenSpeed(0.5);
@@ -811,7 +811,7 @@ public final class SprintBridge {
         normalTelly = "on".equals(readPreferenceValue(NORMAL_TELLY_PREFERENCE));
         try {
             String savedSpeed = readPreferenceValue(NORMAL_TELLY_SPEED_PREFERENCE);
-            if (!savedSpeed.isEmpty()) normalTelryEntryTicks = Integer.parseInt(savedSpeed);
+            if (!savedSpeed.isEmpty()) normalTellyEntryTicks = Integer.parseInt(savedSpeed);
         } catch (NumberFormatException ignored) {}
         if (Files.exists(OFFSET_FILE)) {
             try { offsets = OffsetProfile.readActive(OFFSET_FILE); }
@@ -970,15 +970,15 @@ public final class SprintBridge {
         savePreference(NORMAL_TELLY_PREFERENCE, normalTelly ? "on" : "off");
     }
 
-    static int normalTelrySpeed() { return normalTelryEntryTicks; }
+    static int normalTellySpeed() { return normalTellyEntryTicks; }
 
-    static void cycleNormalTelrySpeed() {
-        // Cycle: 3 (speed telry speed) -> 6 (relaxed) -> 8 (default) -> 12 (really slow)
-        if (normalTelryEntryTicks == 3) normalTelryEntryTicks = 6;
-        else if (normalTelryEntryTicks == 6) normalTelryEntryTicks = 8;
-        else if (normalTelryEntryTicks == 8) normalTelryEntryTicks = 12;
-        else normalTelryEntryTicks = 3;
-        savePreference(NORMAL_TELLY_SPEED_PREFERENCE, Integer.toString(normalTelryEntryTicks));
+    static void cyclenormalTellySpeed() {
+        // Cycle: 3 (speed telly speed) -> 6 (relaxed) -> 8 (default) -> 12 (really slow)
+        if (normalTellyEntryTicks == 3) normalTellyEntryTicks = 6;
+        else if (normalTellyEntryTicks == 6) normalTellyEntryTicks = 8;
+        else if (normalTellyEntryTicks == 8) normalTellyEntryTicks = 12;
+        else normalTellyEntryTicks = 3;
+        savePreference(NORMAL_TELLY_SPEED_PREFERENCE, Integer.toString(normalTellyEntryTicks));
     }
 
     static Settings presetSnapshot() {
@@ -2989,7 +2989,7 @@ public final class SprintBridge {
     }
 
     // Same as applyLook but for the live player when not inside a speed-telly
-    // bridge segment (runner may be null there). Used by normal telry and clutch.
+    // bridge segment (runner may be null there). Used by Normal telly and clutch.
     private static void applyLook(EntityPlayerSP player, float yaw, float pitch) {
         Legit.applyLook(player, yaw, pitch);
         player.prevRotationYawHead += player.rotationYaw - player.rotationYawHead;
@@ -3406,3 +3406,4 @@ public final class SprintBridge {
         return false;
     }
 }
+
