@@ -429,6 +429,9 @@ public final class SprintBridge {
             stopNormalTelly();
             return;
         }
+        // Grab the live player/world so Legit.applyLook() doesn't NPE on runner.
+        runner = player;
+        world = client.theWorld;
 
         // Raycast to find the block face ahead to place on.
         client.entityRenderer.getMouseOver(1);
@@ -450,8 +453,10 @@ public final class SprintBridge {
             return;
         }
 
-        // Track the lane so we bridge in a straight line.
-        int lane = targetSide.getFrontOffsetX() != 0 ? targetPos.getZ() : targetPos.getX();
+        // Track the lane so we bridge in a straight line. Lane is computed from
+        // player position (not target block) so it stays constant as you walk
+        // forward. Tolerance of 1 block allows slight strafe drift.
+        int lane = targetSide.getFrontOffsetX() != 0 ? (int)Math.floor(player.posZ) : (int)Math.floor(player.posX);
         if (!normalTellyActive) {
             normalTellyActive = true;
             normalTellyLane = lane;
@@ -460,7 +465,7 @@ public final class SprintBridge {
             normalTellyFromYaw = player.rotationYaw;
             normalTellyFromPitch = player.rotationPitch;
             normalTellyTurnTicks = normalTellyEntryTicks;
-        } else if (lane != normalTellyLane) {
+        } else if (Math.abs(lane - normalTellyLane) > 1) {
             // Drifted off the straight line — stop.
             stopNormalTelly();
             return;
