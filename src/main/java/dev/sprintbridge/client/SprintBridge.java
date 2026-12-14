@@ -50,8 +50,11 @@ public final class SprintBridge {
     private static final Path PLACEMENT_TURN_PREFERENCE = new java.io.File(Minecraft.getMinecraft().mcDataDir,"config").toPath().resolve("speed-telly-placement-turn.txt");
     private static final Path FIRST_JUMP_PREFERENCE = new java.io.File(Minecraft.getMinecraft().mcDataDir,"config").toPath().resolve("speed-telly-first-jump.txt");
     private static final Path PACE_PREFERENCE = new java.io.File(Minecraft.getMinecraft().mcDataDir,"config").toPath().resolve("speed-telly-pace.txt");
-    private static final Path NORMAL_BRIDGE_PREFERENCE = new java.io.File(Minecraft.getMinecraft().mcDataDir,"config").toPath().resolve("speed-telly-normal-bridge.txt");
-    private static boolean firstTelly = true, relaxedPace = true;
+    private static final Path NORMAL_TELLY_PREFERENCE = new java.io.File(Minecraft.getMinecraft().mcDataDir,"config").toPath().resolve("speed-telly-normal-telly.txt");
+    private static boolean firstTelly = true, relaxedPace = true, normalTelly;
+    // Normal telly: entry sweep takes 15 ticks instead of 3, so the camera turns
+    // slowly and the clicks spread through the flight. Really slow compared to speed telly.
+    private static final int NORMAL_TELLY_ENTRY_TICKS = 15;
     static final int DEFAULT_PLACEMENT_TURN = 94;
     private static int placementTurnAmount = DEFAULT_PLACEMENT_TURN, segmentTurnAmount;
     private static boolean segmentPlacementTurn;
@@ -68,7 +71,6 @@ public final class SprintBridge {
     private static boolean flatSpeed, recoveringAfterFlat;
     private static boolean secondSpeedAfterFlat, straightPlacement;
     private static float previousSideClassicYaw;
-    private static boolean normalBridge = false;
     private static FlatBridge flat, chainedRow;
     private static long sprintStrafeTick = Long.MIN_VALUE;
     private static int sprintStrafeKey;
@@ -354,28 +356,9 @@ public final class SprintBridge {
         }
     }
 
-    private static long normalBridgeLastPlaceNanos = 0;
-
     public static void nextInputs(Minecraft client) {
         if (client == null || client.thePlayer == null || client.theWorld == null) return;
         inputReady = false;
-        // Normal telly bridge: continuous placement while walking forward,
-        // simpler than speed telly - no complex timing, just place at human pace.
-        if (normalBridge && activate.isKeyDown() && client.thePlayer.onGround
-                && client.inGameHasFocus && client.currentScreen == null) {
-            client.entityRenderer.getMouseOver(1);
-            MovingObjectPosition hit = client.objectMouseOver;
-            if (hit != null && hit.typeOfHit == MovingObjectPosition.MovingObjectType.BLOCK
-                    && item(client.thePlayer.getHeldItem()) instanceof ItemBlock) {
-                long now = System.nanoTime();
-                if (normalBridgeLastPlaceNanos == 0 || now - normalBridgeLastPlaceNanos >= 250_000_000L) {
-                    if (UseClick.press(client)) {
-                        normalBridgeLastPlaceNanos = now;
-                    }
-                }
-            }
-            return;
-        }
         boolean wasPlacing = CYCLE.backward();
         beforePick(client);
         if (held() && flatJump && CYCLE.backward()) {
@@ -674,7 +657,7 @@ public final class SprintBridge {
         placeRight = readPreference(TURN_PREFERENCE, "right");
         firstTelly = !"flat".equals(readPreferenceValue(FIRST_JUMP_PREFERENCE));
         relaxedPace = !"normal".equals(readPreferenceValue(PACE_PREFERENCE));
-        normalBridge = "on".equals(readPreferenceValue(NORMAL_BRIDGE_PREFERENCE));
+        normalTelly = "on".equals(readPreferenceValue(NORMAL_TELLY_PREFERENCE));
         if (Files.exists(OFFSET_FILE)) {
             try { offsets = OffsetProfile.readActive(OFFSET_FILE); }
             catch (IOException ex) { org.apache.logging.log4j.LogManager.getLogger("SpeedTelly").warn("Could not read offset preset", ex); }
@@ -825,11 +808,11 @@ public final class SprintBridge {
         savePreference(PACE_PREFERENCE, relaxedPace ? "relaxed" : "normal");
     }
 
-    static boolean normalBridge() { return normalBridge; }
+    static boolean normalTelly() { return normalTelly; }
 
-    static void toggleNormalBridge() {
-        normalBridge = !normalBridge;
-        savePreference(NORMAL_BRIDGE_PREFERENCE, normalBridge ? "on" : "off");
+    static void toggleNormalTelly() {
+        normalTelly = !normalTelly;
+        savePreference(NORMAL_TELLY_PREFERENCE, normalTelly ? "on" : "off");
     }
 
     static Settings presetSnapshot() {
@@ -2596,11 +2579,15 @@ public final class SprintBridge {
 
     private static ClassicPlan planClassic(boolean immediate) {
         int baseEntry = ordinarySpeed ? (immediate || fourBlockSpeed ? ENTRY_TICKS : FIRST_CONTACT_TICKS) : 0;
-        // Super legit pace: the entry sweep takes six ticks instead of three,
-        // so the camera turns half as fast and the five clicks spread further
-        // into the flight. The sweep and the first contact land on the same tick,
-        // so the crosshair is on target before the use press. Falls back to the
-        // normal three-tick sweep per jump when the landing can't be reached.
+        // Normal telly: really slow compared to speed telly. Entry sweep takes
+        // 15 ticks instead of 3, so the camera turns slowly and the clicks
+        // spread through the flight. Falls back per jump if the landing can't
+        // be reached.
+        if (normalTelly && ordinarySpeed && !immediate && !fourBlockSpeed) {
+            ClassicPlan slower = planClassicWithEntry(immediate, NORMAL_TELLY_ENTRY_TICKS, NORMAL_TELLY_ENTRY_TICKS);
+            if (slower != null && slower.landingAdvance() >= BridgeAim.CLASSIC_FRONT_EDGE - landingInset - .12
+                    && slower.launchReserve() >= -.10) return slower;
+        }
         if (relaxedPace && ordinarySpeed && !immediate && !fourBlockSpeed) {
             ClassicPlan slower = planClassicWithEntry(immediate, RELAXED_ENTRY_TICKS, RELAXED_ENTRY_TICKS);
             if (slower != null && slower.landingAdvance() >= BridgeAim.CLASSIC_FRONT_EDGE - landingInset - .12

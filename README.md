@@ -9,9 +9,9 @@ The mod runs the original sprint → jump → bridge timing, with the settings s
 Open the menu with the `ST` button on the vanilla Controls screen, the configured menu key (`Right Shift` by default), or the Up Arrow in game for credits.
 
 - **Main** — place direction, automatic block switching, queued miss, and the extra turn on the last block. Hover any option for a one-line explanation.
-- **Normal telly bridge** — simpler placement without speed telly timing. Hold the main bridge key and walk forward looking at the edge; blocks place continuously at human pace (~4 clicks/sec). Toggle with the `Normal bridge` button on Main.
-- **Clutch save** — hold the `C` key while falling with no block below within three blocks to look straight down and place blocks under your feet at human pace (~5 clicks/sec) until you land. Toggle-aware: only active while C is held and you're falling.
-- **Super legit config** — turn `First jump: TELLY` on, `Speed pace: RELAXED` on, and `Normal bridge` ON. Relaxed stretches the entry sweep from three ticks to six, so the mouse turns half as fast and the clicks spread through the flight instead of bursting at the start. It falls back to the normal sweep on any jump where the slow sweep can't reach the landing edge.
+- **Clutch save** — hold the `C` key while falling with a block below within reach to aim smoothly at its face and place blocks under your feet at human pace (~5 clicks/sec) until you land. Only active while C is held and you're falling.
+- **Normal telly** — really slow speed telly. Entry sweep takes 15 ticks instead of 3, so the camera turns slowly and the clicks spread through the flight. Toggle with the `Normal telly` button on Main.
+- **Super legit config** — turn `First jump: TELLY` on, `Speed pace: RELAXED` on, and `Normal telly` ON. Relaxed stretches the entry sweep to 6 ticks; Normal telly stretches it to 15 ticks. Both fall back per jump if the slow sweep can't reach the landing edge.
 - **Presets** — quick slots saved together in `config/speed-telly-presets.json`.
 - **Configs** — named config files stored in the instance's `config/speed-telly/` folder. Save, load, and delete (with confirmation) in game.
 - **Help** — keybinds and the basic sequence.
