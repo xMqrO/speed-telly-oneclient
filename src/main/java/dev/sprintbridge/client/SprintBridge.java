@@ -439,7 +439,7 @@ public final class SprintBridge {
         }
         BlockPos targetPos = hit.getBlockPos();
         EnumFacing targetSide = hit.sideHit;
-        if (targetSide == null || !targetSide.getAxis().isHorizontal()) {
+        if (targetSide == null) {
             stopNormalTelly();
             return;
         }
