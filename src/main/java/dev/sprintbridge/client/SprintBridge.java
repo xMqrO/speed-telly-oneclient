@@ -68,11 +68,6 @@ public final class SprintBridge {
     private static boolean flatSpeed, recoveringAfterFlat;
     private static boolean secondSpeedAfterFlat, straightPlacement;
     private static float previousSideClassicYaw;
-    // Clutch / void save: active when the clutch key is held and the player is
-    // falling with no block below. Looks straight down and places blocks under
-    // the feet at human pace until the player lands or releases the key.
-    private static boolean clutchSaving = false;
-    private static long clutchLastPlaceNanos = 0;
     private static boolean normalBridge = false;
     private static FlatBridge flat, chainedRow;
     private static long sprintStrafeTick = Long.MIN_VALUE;
@@ -134,6 +129,15 @@ public final class SprintBridge {
     private static float finalDip, finalYawLead, finalDipFromYaw;
     private static long finalLeadStart, finalLeadEnd;
     private static final SpeedPitch pitchArc = new SpeedPitch();
+    // Clutch / void save: smooth crosshair movement to the placement target,
+    // regular aim at the block face being placed, 100% smooth via TurnPath.
+    private static final TurnPath clutchTurn = new TurnPath();
+    private static boolean clutchSaving = false;
+    private static long clutchLastPlaceNanos = 0;
+    private static long clutchTurnStart = 0;
+    private static float clutchFromYaw, clutchFromPitch;
+    private static float clutchToYaw, clutchToPitch;
+    private static int clutchTurnTicks = 0;
     private static float sightFraction, preferredDip;
     private static double firstFaceFraction;
     private static final double MIN_FOOT_OVERLAP = .018;
@@ -992,49 +996,86 @@ public final class SprintBridge {
             return;
         }
         // Clutch / void save: clutch key held, falling, a block below within
-        // reach. Looks down at the nearest block face and places blocks under
-        // the feet at human pace until landing or key release. Works even when
-        // not in a speed-telly bridge - grabs the live player/world from the client.
+        // reach. Regular aim at the block face being placed, 100% smooth
+        // crosshair movement via TurnPath, mouse-safe rotations through
+        // Legit, human click hold. Places blocks under your feet until you
+        // land or release the key. Works outside speed-telly bridges too.
         if (clutchSave != null && clutchSave.isKeyDown()) {
             EntityPlayerSP p = client.thePlayer;
             WorldClient w = client.theWorld;
             if (runner == null || runner != p || world != w) {
                 runner = p;
                 world = w;
+                clutchTurn.clear();
             }
             if (runner != null && !runner.onGround) {
                 double vy = getVelocity(runner).y;
                 if (vy < 0) {
-                    int feetY = (int)Math.floor(runner.posY);
-                    boolean found = false;
+                    // Find the nearest placeable block face below or beside us.
                     BlockPos target = null;
-                    // Search downward and outward for a reachable block face.
-                    for (int y = feetY; y > feetY - 4 && !found; y--) {
-                        for (int dx = -1; dx <= 1 && !found; dx++) {
-                            for (int dz = -1; dz <= 1 && !found; dz++) {
+                    EnumFacing targetSide = null;
+                    double bestDist = Double.MAX_VALUE;
+                    double eyeY = runner.posY + runner.getEyeHeight();
+                    for (int y = (int)Math.floor(runner.posY); y > (int)Math.floor(runner.posY) - 4; y--) {
+                        for (int dx = -1; dx <= 1; dx++) {
+                            for (int dz = -1; dz <= 1; dz++) {
                                 BlockPos pos = new BlockPos(
                                         (int)Math.floor(runner.posX) + dx,
                                         y,
                                         (int)Math.floor(runner.posZ) + dz);
                                 IBlockState state = world.getBlockState(pos);
-                                if (state.getBlock().getMaterial() != Material.air) {
-                                    double dist = pos.distanceSqToCenter(runner.posX, runner.posY, runner.posZ);
-                                    if (dist < 25.0) { target = pos; found = true; }
+                                if (state.getBlock().getMaterial() == Material.air) continue;
+                                // Try each face of this block as an attachment.
+                                for (EnumFacing side : EnumFacing.values()) {
+                                    BlockPos attach = pos.offset(side);
+                                    IBlockState attachState = world.getBlockState(attach);
+                                    if (attachState.getBlock().getMaterial() == Material.air) {
+                                        double dist = pos.distanceSqToCenter(runner.posX, runner.posY, runner.posZ);
+                                        if (dist < bestDist) {
+                                            bestDist = dist;
+                                            target = pos;
+                                            targetSide = side;
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
-                    if (found && target != null) {
+                    if (target != null && targetSide != null) {
+                        // Calculate aim at the attachment face center.
+                        double tx = target.getX() + 0.5 + targetSide.getFrontOffsetX() * 0.5;
+                        double ty = target.getY() + 0.5 + targetSide.getFrontOffsetY() * 0.5;
+                        double tz = target.getZ() + 0.5 + targetSide.getFrontOffsetZ() * 0.5;
+                        double dx = tx - runner.posX;
+                        double dz = tz - runner.posZ;
+                        double dy = ty - eyeY;
+                        float targetYaw = (float)Math.toDegrees(Math.atan2(-dx, dz));
+                        float targetPitch = (float)Math.toDegrees(Math.atan2(-dy, Math.sqrt(dx * dx + dz * dz)));
+                        // Start a smooth sweep toward the target if we don't have one
+                        // running, or retarget if the target moved significantly.
+                        if (!clutchSaving || clutchTurnStart == 0
+                                || Math.abs(Legacy.wrap(clutchToYaw - targetYaw)) > 3.0f
+                                || Math.abs(clutchToPitch - targetPitch) > 3.0f) {
+                            clutchTurnStart = tickSample;
+                            clutchFromYaw = runner.rotationYaw;
+                            clutchFromPitch = runner.rotationPitch;
+                            clutchToYaw = targetYaw;
+                            clutchToPitch = targetPitch;
+                            // Smooth approach: 6-10 ticks, easing into the aim.
+                            clutchTurnTicks = 8;
+                            clutchTurn.begin(tickSample, clutchTurnTicks * STEP,
+                                    clutchFromYaw, clutchFromPitch, clutchToYaw, clutchToPitch);
+                            clutchTurn.useEvenSpeed(0.5);
+                        }
                         clutchSaving = true;
-                        // Aim down at the target block so the raycast can attach.
-                        double dx = target.getX() + 0.5 - runner.posX;
-                        double dz = target.getZ() + 0.5 - runner.posZ;
-                        double horizontal = Math.sqrt(dx * dx + dz * dz);
-                        double dy = target.getY() + 1.0 - (runner.posY + runner.getEyeHeight());
-                        float yaw = (float)Math.toDegrees(Math.atan2(-dx, dz));
-                        float pitch = (float)Math.toDegrees(Math.atan2(-dy, Math.max(horizontal, 0.1)));
+                        // Apply the smoothly interpolated look.
+                        long elapsed = tickSample - clutchTurnStart;
+                        float yaw = clutchTurn.yawAt(tickSample + STEP);
+                        float pitch = clutchTurn.pitchAt(tickSample + STEP);
                         applyLook(yaw, pitch);
+                        // Give vanilla a valid target face to click against.
                         client.entityRenderer.getMouseOver(1);
+                        // Place at human pace (~5 clicks/sec).
                         long now = System.nanoTime();
                         if (clutchLastPlaceNanos == 0 || now - clutchLastPlaceNanos >= 200_000_000L) {
                             if (UseClick.press(client)) {
@@ -1047,6 +1088,8 @@ public final class SprintBridge {
             }
         }
         clutchSaving = false;
+        clutchTurnStart = 0;
+        clutchTurn.clear();
         boolean mainHeld = activate.isKeyDown();
         if (!mainHeld) {
             // Releasing the trigger stops the turn instantly. Drop any live sweep so
