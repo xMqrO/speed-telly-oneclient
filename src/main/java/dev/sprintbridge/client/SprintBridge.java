@@ -1218,7 +1218,7 @@ public final class SprintBridge {
         earlyClassicAfterFlat = false;
         speedStrokeMix = Double.NaN;
         sideAirEnd = approachSideTick = approachBackTick = -1;
-        flatJump = flats.isKeyDown() || queuedFlat;
+        flatJump = opener || flats.isKeyDown() || queuedFlat;
         lastLandingEdge = !opener && bridgeAim != null && placed.contains(takeoff)
                 ? getEntityPos(runner).subtract(Vec3d.ofCenter(takeoff)).dotProduct(unit(bridgeAim.outward())) - .5
                 : Double.NaN;
