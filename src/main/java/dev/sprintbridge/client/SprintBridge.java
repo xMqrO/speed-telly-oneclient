@@ -472,7 +472,7 @@ public final class SprintBridge {
         // Apply the smoothly interpolated look.
         float yaw = normalTellyTurn.yawAt(tickSample + STEP);
         float pitch = normalTellyTurn.pitchAt(tickSample + STEP);
-        applyLook(yaw, pitch);
+        applyLook(player, yaw, pitch);
 
         // Refresh mouse-over so vanilla has a valid face to click against.
         client.entityRenderer.getMouseOver(1);
@@ -2925,6 +2925,14 @@ public final class SprintBridge {
         runner.prevRotationYawHead += runner.rotationYaw - runner.rotationYawHead;
         runner.rotationYawHead = runner.rotationYaw;
         turnKeys.update(sample, turnAngle());
+    }
+
+    // Same as applyLook but for the live player when not inside a speed-telly
+    // bridge segment (runner may be null there). Used by normal telry and clutch.
+    private static void applyLook(EntityPlayerSP player, float yaw, float pitch) {
+        Legit.applyLook(player, yaw, pitch);
+        player.prevRotationYawHead += player.rotationYaw - player.rotationYawHead;
+        player.rotationYawHead = player.rotationYaw;
     }
 
     private static void logOpeningStop(Minecraft client, String reason) {
