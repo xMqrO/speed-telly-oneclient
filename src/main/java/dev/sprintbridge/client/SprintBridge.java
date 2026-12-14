@@ -51,10 +51,12 @@ public final class SprintBridge {
     private static final Path FIRST_JUMP_PREFERENCE = new java.io.File(Minecraft.getMinecraft().mcDataDir,"config").toPath().resolve("speed-telly-first-jump.txt");
     private static final Path PACE_PREFERENCE = new java.io.File(Minecraft.getMinecraft().mcDataDir,"config").toPath().resolve("speed-telly-pace.txt");
     private static final Path NORMAL_TELLY_PREFERENCE = new java.io.File(Minecraft.getMinecraft().mcDataDir,"config").toPath().resolve("speed-telly-normal-telly.txt");
+    private static final Path NORMAL_TELLY_SPEED_PREFERENCE = new java.io.File(Minecraft.getMinecraft().mcDataDir,"config").toPath().resolve("speed-telly-normal-telly-speed.txt");
     private static boolean firstTelly = true, relaxedPace = true, normalTelly;
-    // Normal telly: entry sweep takes 15 ticks instead of 3, so the camera turns
+    // Normal telly: entry sweep takes N ticks instead of 3, so the camera turns
     // slowly and the clicks spread through the flight. Really slow compared to speed telly.
-    private static final int NORMAL_TELLY_ENTRY_TICKS = 15;
+    // Configurable: 3 (speed telry speed) -> 6 (relaxed) -> 8 (default) -> 12 (really slow).
+    private static int normalTelryEntryTicks = 8;
     static final int DEFAULT_PLACEMENT_TURN = 94;
     private static int placementTurnAmount = DEFAULT_PLACEMENT_TURN, segmentTurnAmount;
     private static boolean segmentPlacementTurn;
@@ -436,7 +438,7 @@ public final class SprintBridge {
             normalTellyTurnStart = tickSample;
             normalTellyFromYaw = player.rotationYaw;
             normalTellyFromPitch = player.rotationPitch;
-            normalTellyTurnTicks = 8;
+            normalTellyTurnTicks = normalTelryEntryTicks;
         } else if (lane != normalTellyLane) {
             // Drifted off the straight line — stop.
             stopNormalTelly();
@@ -463,7 +465,7 @@ public final class SprintBridge {
             normalTellyFromPitch = player.rotationPitch;
             normalTellyToYaw = targetYaw;
             normalTellyToPitch = targetPitch;
-            normalTellyTurnTicks = 8;
+            normalTellyTurnTicks = normalTelryEntryTicks;
             normalTellyTurn.begin(tickSample, normalTellyTurnTicks * STEP,
                     normalTellyFromYaw, normalTellyFromPitch, normalTellyToYaw, normalTellyToPitch);
             normalTellyTurn.useEvenSpeed(0.5);
@@ -786,6 +788,10 @@ public final class SprintBridge {
         firstTelly = !"flat".equals(readPreferenceValue(FIRST_JUMP_PREFERENCE));
         relaxedPace = !"normal".equals(readPreferenceValue(PACE_PREFERENCE));
         normalTelly = "on".equals(readPreferenceValue(NORMAL_TELLY_PREFERENCE));
+        try {
+            String savedSpeed = readPreferenceValue(NORMAL_TELLY_SPEED_PREFERENCE);
+            if (!savedSpeed.isEmpty()) normalTelryEntryTicks = Integer.parseInt(savedSpeed);
+        } catch (NumberFormatException ignored) {}
         if (Files.exists(OFFSET_FILE)) {
             try { offsets = OffsetProfile.readActive(OFFSET_FILE); }
             catch (IOException ex) { org.apache.logging.log4j.LogManager.getLogger("SpeedTelly").warn("Could not read offset preset", ex); }
@@ -941,6 +947,17 @@ public final class SprintBridge {
     static void toggleNormalTelly() {
         normalTelly = !normalTelly;
         savePreference(NORMAL_TELLY_PREFERENCE, normalTelly ? "on" : "off");
+    }
+
+    static int normalTelrySpeed() { return normalTelryEntryTicks; }
+
+    static void cycleNormalTelrySpeed() {
+        // Cycle: 3 (speed telry speed) -> 6 (relaxed) -> 8 (default) -> 12 (really slow)
+        if (normalTelryEntryTicks == 3) normalTelryEntryTicks = 6;
+        else if (normalTelryEntryTicks == 6) normalTelryEntryTicks = 8;
+        else if (normalTelryEntryTicks == 8) normalTelryEntryTicks = 12;
+        else normalTelryEntryTicks = 3;
+        savePreference(NORMAL_TELLY_SPEED_PREFERENCE, Integer.toString(normalTelryEntryTicks));
     }
 
     static Settings presetSnapshot() {
@@ -2708,15 +2725,7 @@ public final class SprintBridge {
 
     private static ClassicPlan planClassic(boolean immediate) {
         int baseEntry = ordinarySpeed ? (immediate || fourBlockSpeed ? ENTRY_TICKS : FIRST_CONTACT_TICKS) : 0;
-        // Normal telly: really slow compared to speed telly. Entry sweep takes
-        // 15 ticks instead of 3, so the camera turns slowly and the clicks
-        // spread through the flight. Falls back per jump if the landing can't
-        // be reached.
-        if (normalTelly && ordinarySpeed && !immediate && !fourBlockSpeed) {
-            ClassicPlan slower = planClassicWithEntry(immediate, NORMAL_TELLY_ENTRY_TICKS, NORMAL_TELLY_ENTRY_TICKS);
-            if (slower != null && slower.landingAdvance() >= BridgeAim.CLASSIC_FRONT_EDGE - landingInset - .12
-                    && slower.launchReserve() >= -.10) return slower;
-        }
+
         if (relaxedPace && ordinarySpeed && !immediate && !fourBlockSpeed) {
             ClassicPlan slower = planClassicWithEntry(immediate, RELAXED_ENTRY_TICKS, RELAXED_ENTRY_TICKS);
             if (slower != null && slower.landingAdvance() >= BridgeAim.CLASSIC_FRONT_EDGE - landingInset - .12
