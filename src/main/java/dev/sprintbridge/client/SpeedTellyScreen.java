@@ -470,7 +470,7 @@ final class SpeedTellyScreen extends GuiScreen {
                 case 2: return "Switch to the next hotbar block stack automatically between runs.";
                 case 3: return "Make the next jump miss on purpose, to practice recovery.";
                 case 4: return "Start the run with a normal speed telly instead of the 4B flat. Click to switch back.";
-                case 5: return "Relaxed starts the placement turn one tick later and spreads the clicks. Click for the original pace.";
+                case 5: return "Relaxed stretches the entry sweep from three ticks to four, so the mouse turns a quarter slower. Click for the original sweep.";
                 default: return null;
             }
         }
