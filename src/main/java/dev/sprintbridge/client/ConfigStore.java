@@ -53,7 +53,8 @@ final class ConfigStore {
         if (entry == null || entry.settings == null) throw new IOException("Could not read config \"" + name + "\"");
         SprintBridge.Settings raw = entry.settings;
         SprintBridge.Settings checked = new SprintBridge.Settings(raw.turnRight(), raw.changeBlocks(),
-                raw.turnWhilePlacing(), raw.centered(), raw.offsetData());
+                raw.turnWhilePlacing(), raw.centered(), raw.offsetData(), raw.legitRotations(),
+                raw.legitTremor(), raw.legitClickHold());
         if (checked.offsetData() != null) {
             try { OffsetProfile.decode(checked.offsetData()); }
             catch (IOException ex) { throw new IOException("Config \"" + name + "\" has invalid offsets", ex); }

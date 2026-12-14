@@ -13,12 +13,13 @@ import org.lwjgl.input.Keyboard;
 
 final class SpeedTellyScreen extends GuiScreen {
     private static final ResourceLocation CIRCLE = new ResourceLocation("sprintbridge", "textures/gui/circle.png");
-    private static final int MAIN = 0, PRESETS = 1, CONFIGS = 2, HELP = 3, CREDITS = 4, NOTICE = 5;
-    private static final String[] TABS = {"Main", "Presets", "Configs", "Help", "Credits"};
+    private static final int MAIN = 0, PRESETS = 1, CONFIGS = 2, LEGIT = 3, HELP = 4, CREDITS = 5, NOTICE = 6;
+    private static final String[] TABS = {"Main", "Presets", "Configs", "Legit", "Help", "Credits"};
     private static final String[] TAB_TIPS = {
             "Last run info and the main toggles.",
             "Quick presets kept together in one file.",
             "Named config files stored in this instance.",
+            "Human input, mouse-safe aim and click timing.",
             "Step-by-step instructions.",
             "Authors and license info."
     };
@@ -49,7 +50,7 @@ final class SpeedTellyScreen extends GuiScreen {
         deleteArmed = null;
         if (page != NOTICE) {
             int gap = 3;
-            int tabWidth = (wide - 4 - 4 * gap) / 5;
+            int tabWidth = (wide - 4 - 5 * gap) / 6;
             for (int i = 0; i < TABS.length; i++) {
                 String label = page == i ? "[" + TABS[i] + "]" : TABS[i];
                 label = fontRendererObj.trimStringToWidth(label, tabWidth - 6);
@@ -91,6 +92,11 @@ final class SpeedTellyScreen extends GuiScreen {
             button(33, 0, 118, half, "Save current");
             button(34, half + 4, 118, half, "Load selected");
             button(35, 0, 142, wide, "Delete selected");
+        } else if (page == LEGIT) {
+            button(40, 0, 62, wide, "");
+            button(41, 0, 86, wide, "");
+            button(42, 0, 110, wide, "");
+            button(43, 0, 134, wide, "Reset to defaults");
         }
         buttonList.add(new GuiButton(90, left, top + 184, wide, 20, "Done"));
     }
@@ -170,6 +176,26 @@ final class SpeedTellyScreen extends GuiScreen {
         }
         if (page == PRESETS) actionPresets(button.id);
         else if (page == CONFIGS) actionConfigs(button.id);
+        else if (page == LEGIT) actionLegit(button.id);
+    }
+
+    private void actionLegit(int id) {
+        if (id == 40) {
+            Legit.setRotations(!Legit.rotations());
+            ok("Mouse-safe aim is " + (Legit.rotations() ? "on" : "off"));
+        } else if (id == 41) {
+            Legit.cycleTremor();
+            ok("Hand tremor: " + Legit.tremorLabel());
+        } else if (id == 42) {
+            Legit.setHumanClicks(!Legit.humanClicks());
+            ok("Click hold is " + (Legit.humanClicks() ? "28-70 ms (human)" : "12 ms (fast)"));
+        } else if (id == 43) {
+            Legit.setRotations(true);
+            Legit.setTremor(0.35D);
+            Legit.setHumanClicks(true);
+            Legit.reroll();
+            ok("Legit input reset to defaults");
+        }
     }
 
     private void actionPresets(int id) {
@@ -359,6 +385,14 @@ final class SpeedTellyScreen extends GuiScreen {
             drawString(fontRendererObj, "Name: letters, numbers, spaces, - _ ( ) +", left + 2, top + 88, 0xffffff);
             drawCenteredString(fontRendererObj, status, width / 2, top + 164, statusError ? 0xff7777 : 0xcccccc);
             relabel(35, name != null && name.equals(deleteArmed) ? "Confirm delete" : "Delete selected");
+        } else if (page == LEGIT) {
+            relabel(40, "Mouse-safe aim: " + (Legit.rotations() ? "ON" : "OFF"));
+            relabel(41, "Hand tremor: " + Legit.tremorLabel());
+            relabel(42, "Click hold: " + (Legit.humanClicks() ? "HUMAN (28-70 ms)" : "FAST (12 ms)"));
+            drawCenteredString(fontRendererObj, "Human input", width / 2, top + 28, 0xffffff);
+            drawCenteredString(fontRendererObj, Legit.sensitivityLine(), width / 2, top + 42, 0xffff55);
+            drawCenteredString(fontRendererObj, clip("Saved in config/speed-telly-legit.txt"), width / 2, top + 160, 0x999999);
+            drawCenteredString(fontRendererObj, status, width / 2, top + 172, statusError ? 0xff7777 : 0xcccccc);
         } else if (page == HELP) {
             drawString(fontRendererObj, "How it works", left + 8, top + 32, 0xffff55);
             drawString(fontRendererObj, "1. Fill your hotbar with building blocks.", left + 8, top + 46, 0xffffff);
@@ -370,6 +404,7 @@ final class SpeedTellyScreen extends GuiScreen {
             drawString(fontRendererObj, "5. Configs store named files per instance.", left + 8, top + 126, 0xffffff);
             drawString(fontRendererObj, "   Presets are quick slots kept in one file.", left + 8, top + 138, 0xaaaaaa);
             drawString(fontRendererObj, "Keybinds: Options > Controls > Movement.", left + 8, top + 154, 0xaaaaaa);
+            drawString(fontRendererObj, "Legit tab: mouse-safe aim, tremor, click hold.", left + 8, top + 166, 0xaaaaaa);
         } else if (page == CREDITS) {
             if (CreditArtwork.available()) {
                 CreditArtwork.draw(width / 2, top + 50, Math.min(wide, 270), 400, 720, 230);
@@ -450,6 +485,15 @@ final class SpeedTellyScreen extends GuiScreen {
                 case 33: return "Save the current settings as a config file.";
                 case 34: return "Apply the config file named above.";
                 case 35: return "Delete the selected config file. Asks for a second click.";
+                default: return null;
+            }
+        }
+        if (page == LEGIT) {
+            switch (id) {
+                case 40: return "Rounds every turn to whole mouse counts at your sensitivity. A rotation off that grid cannot come from a mouse.";
+                case 41: return "Low-amplitude hand wobble mixed into the aim curve. Off/0.25/0.6/1.0 degrees.";
+                case 42: return "Human holds the use button 28-70 ms. Fast restores the original 12 ms pulse.";
+                case 43: return "Mouse-safe aim on, tremor 0.35, human click hold.";
                 default: return null;
             }
         }

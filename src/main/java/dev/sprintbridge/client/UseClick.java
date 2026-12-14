@@ -36,8 +36,8 @@ final class UseClick {
         }
         boolean windows=LWJGLUtil.getPlatform()==LWJGLUtil.PLATFORM_WINDOWS && button==1;
         if (windows && WindowButton.physicallyDown()) { blocker="Physical right mouse button held"; return false; }
-        // Fabric starts the 12 ms pulse before the window delivers the button event.
-        releaseAt=System.nanoTime()+12000000L;
+        // Hold the use button for a human-length press instead of a machine pulse.
+        releaseAt=System.nanoTime()+Legit.clickHoldNanos();
         bindingPulse=!(windows && WindowButton.send(true));
         if (bindingPulse) {
             KeyBinding.setKeyBindState(code,true);

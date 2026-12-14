@@ -639,6 +639,7 @@ public final class SprintBridge {
         } catch (NumberFormatException ignored) {
             placementTurnAmount = "off".equals(turnAmount) ? 0 : 100;
         }
+        Legit.init();
     }
 
     static void queueMiss() { queuedMissPlayer = Minecraft.getMinecraft().thePlayer; }
@@ -714,8 +715,20 @@ public final class SprintBridge {
 
         final boolean centered;
         String offsetData;
+        final Boolean legitRotations;
+        final Double legitTremor;
+        final Boolean legitClickHold;
 
         Settings(boolean turnRight, boolean changeBlocks, Integer turnWhilePlacing, boolean centered) {
+            this(turnRight, changeBlocks, turnWhilePlacing, centered, null, null, null, null);
+        }
+
+        Settings(boolean turnRight, boolean changeBlocks, Integer turn, boolean center, String data) {
+            this(turnRight, changeBlocks, turn, center, data, null, null, null);
+        }
+
+        Settings(boolean turnRight, boolean changeBlocks, Integer turnWhilePlacing, boolean centered,
+                String data, Boolean legitRotations, Double legitTremor, Boolean legitClickHold) {
 
             this.turnRight = turnRight;
 
@@ -725,11 +738,10 @@ public final class SprintBridge {
 
             this.centered = centered;
 
-        }
-
-        Settings(boolean turnRight, boolean changeBlocks, Integer turn, boolean center, String data) {
-            this(turnRight, changeBlocks, turn, center);
             offsetData = data;
+            this.legitRotations = legitRotations;
+            this.legitTremor = legitTremor;
+            this.legitClickHold = legitClickHold;
         }
         String offsetData() { return offsetData; }
 
@@ -741,6 +753,12 @@ public final class SprintBridge {
 
         boolean centered() { return centered; }
 
+        Boolean legitRotations() { return legitRotations; }
+
+        Double legitTremor() { return legitTremor; }
+
+        Boolean legitClickHold() { return legitClickHold; }
+
     }
 
     static Settings settings() {
@@ -748,7 +766,8 @@ public final class SprintBridge {
     }
 
     static Settings presetSnapshot() {
-        return new Settings(placeRight, changeBlocks, placementTurnAmount, centeredSelected, currentOffsets().encode());
+        return new Settings(placeRight, changeBlocks, placementTurnAmount, centeredSelected,
+                currentOffsets().encode(), Legit.rotations(), Legit.tremor(), Legit.humanClicks());
     }
 
     static void applyPreset(Settings preset) {
@@ -761,6 +780,9 @@ public final class SprintBridge {
         setPlacementTurnAmount(preset.turnWhilePlacing());
         if (preset.turnRight() != placeRight) toggleTurnDirection();
         if (preset.changeBlocks() != changeBlocks) toggleBlockStacks();
+        if (preset.legitRotations() != null) Legit.setRotations(preset.legitRotations());
+        if (preset.legitTremor() != null) Legit.setTremor(preset.legitTremor());
+        if (preset.legitClickHold() != null) Legit.setHumanClicks(preset.legitClickHold());
     }
 
     private static String lastSpeed;
@@ -839,6 +861,7 @@ public final class SprintBridge {
         placed.clear();
         humanLastPlaced = 0;
         humanPitchJitter = 0;
+        Legit.reroll();
         takeoff = candidate = null;
         beforeUse = null;
         preview = null;
@@ -2595,7 +2618,8 @@ public final class SprintBridge {
 
 
     private static void applyLook(float yaw, float pitch) {
-        // changeLookDirection consumes scaled mouse deltas (0.15 degrees per unit).
+        // Every synthetic turn goes through the real sensitivity pipeline so the
+        // result is a whole number of mouse counts the player's options allow.
         if (!flatJump && CYCLE.backward() && !returning && !placed.isEmpty()) {
             pitch = Math.max(pitch, runner.rotationPitch);
         }
@@ -2606,8 +2630,7 @@ public final class SprintBridge {
             humanPitchJitter = (float) AimRandom.current().nextDouble(-0.7, 0.7);
         }
         pitch += humanPitchJitter;
-        float delta = yaw - runner.rotationYaw;
-        runner.setAngles((float)(delta / 0.15), (float)((runner.rotationPitch - pitch) / 0.15));
+        Legit.applyLook(runner, yaw, pitch);
         // In 1.8 the vanilla selection ray uses rotationYawHead; mouse look
         // updates rotationYaw first. Keep this frame's camera and ray together.
         runner.prevRotationYawHead += runner.rotationYaw - runner.rotationYawHead;
