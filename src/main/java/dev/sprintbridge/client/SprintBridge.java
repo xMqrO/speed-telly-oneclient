@@ -140,6 +140,23 @@ public final class SprintBridge {
     private static float clutchFromYaw, clutchFromPitch;
     private static float clutchToYaw, clutchToPitch;
     private static int clutchTurnTicks = 0;
+
+    // Normal telly: straight-line bridge, one block at a time, slow pace.
+    // Not speed telly — no 5-block burst, no complex timing. Just walk forward
+    // looking at the edge and place blocks ahead at human pace.
+    private static final TurnPath normalTellyTurn = new TurnPath();
+    private static boolean normalTellyActive = false;
+    private static long normalTellyLastPlaceNanos = 0;
+    private static int normalTellyLane = 0;
+    private static int normalTellyProgress = 0;
+    private static long normalTellyTurnStart = 0;
+    private static float normalTellyFromYaw, normalTellyFromPitch;
+    private static float normalTellyToYaw, normalTellyToPitch;
+    private static int normalTellyTurnTicks = 0;
+
+    // Normal telly placement pacing: ~4 clicks per second (250 ms between clicks).
+    private static final long NORMAL_TELLY_PLACE_INTERVAL_NANOS = 250_000_000L;
+
     private static float sightFraction, preferredDip;
     private static double firstFaceFraction;
     private static final double MIN_FOOT_OVERLAP = .018;
@@ -359,6 +376,15 @@ public final class SprintBridge {
     public static void nextInputs(Minecraft client) {
         if (client == null || client.thePlayer == null || client.theWorld == null) return;
         inputReady = false;
+        // Normal telly: straight-line bridge, slow pace, one block at a time.
+        // Takes over when the normal telly toggle is on and the bridge key is held.
+        if (normalTelly && activate.isKeyDown() && client.thePlayer.onGround
+                && client.inGameHasFocus && client.currentScreen == null) {
+            runNormalTelly(client);
+            return;
+        }
+        // If normal telly was active but the key is up, clean up.
+        if (normalTellyActive) stopNormalTelly();
         boolean wasPlacing = CYCLE.backward();
         beforePick(client);
         if (held() && flatJump && CYCLE.backward()) {
@@ -369,6 +395,106 @@ public final class SprintBridge {
             inputReady = true;
             advance(sample);
         }
+    }
+
+    // Normal telly: straight-line bridge at human pace. Places one block ahead
+    // per cycle, walks forward, repeats. Smooth camera via TurnPath, legit input
+    // through Legit.applyLook and UseClick. No speed telly timing, no bursts.
+    private static void runNormalTelly(Minecraft client) {
+        EntityPlayerSP player = client.thePlayer;
+        if (player == null || !player.onGround) {
+            stopNormalTelly();
+            return;
+        }
+
+        // Raycast to find the block face ahead to place on.
+        client.entityRenderer.getMouseOver(1);
+        MovingObjectPosition hit = client.objectMouseOver;
+        if (hit == null || hit.typeOfHit != MovingObjectPosition.MovingObjectType.BLOCK) {
+            stopNormalTelly();
+            return;
+        }
+        BlockPos targetPos = hit.getBlockPos();
+        EnumFacing targetSide = hit.sideHit;
+        if (targetSide == null || !targetSide.getAxis().isHorizontal()) {
+            stopNormalTelly();
+            return;
+        }
+
+        // Make sure we're holding a placeable block.
+        if (!(item(player.getHeldItem()) instanceof ItemBlock)) {
+            stopNormalTelly();
+            return;
+        }
+
+        // Track the lane so we bridge in a straight line.
+        int lane = targetSide.getFrontOffsetX() != 0 ? targetPos.getZ() : targetPos.getX();
+        if (!normalTellyActive) {
+            normalTellyActive = true;
+            normalTellyLane = lane;
+            normalTellyProgress = 0;
+            normalTellyTurnStart = tickSample;
+            normalTellyFromYaw = player.rotationYaw;
+            normalTellyFromPitch = player.rotationPitch;
+            normalTellyTurnTicks = 8;
+        } else if (lane != normalTellyLane) {
+            // Drifted off the straight line — stop.
+            stopNormalTelly();
+            return;
+        }
+
+        // Compute aim at the center of the target face.
+        double tx = targetPos.getX() + 0.5 + targetSide.getFrontOffsetX() * 0.5;
+        double ty = targetPos.getY() + 0.5 + targetSide.getFrontOffsetY() * 0.5;
+        double tz = targetPos.getZ() + 0.5 + targetSide.getFrontOffsetZ() * 0.5;
+        double eyeY = player.posY + player.getEyeHeight();
+        double dx = tx - player.posX;
+        double dz = tz - player.posZ;
+        double dy = ty - eyeY;
+        float targetYaw = (float)Math.toDegrees(Math.atan2(-dx, dz));
+        float targetPitch = (float)Math.toDegrees(Math.atan2(-dy, Math.sqrt(dx * dx + dz * dz)));
+
+        // Start a smooth sweep toward the target if not already tracking it.
+        if (normalTellyTurnStart == 0
+                || Math.abs(Legacy.wrap(normalTellyToYaw - targetYaw)) > 4.0f
+                || Math.abs(normalTellyToPitch - targetPitch) > 4.0f) {
+            normalTellyTurnStart = tickSample;
+            normalTellyFromYaw = player.rotationYaw;
+            normalTellyFromPitch = player.rotationPitch;
+            normalTellyToYaw = targetYaw;
+            normalTellyToPitch = targetPitch;
+            normalTellyTurnTicks = 8;
+            normalTellyTurn.begin(tickSample, normalTellyTurnTicks * STEP,
+                    normalTellyFromYaw, normalTellyFromPitch, normalTellyToYaw, normalTellyToPitch);
+            normalTellyTurn.useEvenSpeed(0.5);
+        }
+
+        // Apply the smoothly interpolated look.
+        float yaw = normalTellyTurn.yawAt(tickSample + STEP);
+        float pitch = normalTellyTurn.pitchAt(tickSample + STEP);
+        applyLook(yaw, pitch);
+
+        // Refresh mouse-over so vanilla has a valid face to click against.
+        client.entityRenderer.getMouseOver(1);
+
+        // Place at human pace (~4 clicks per second).
+        long now = System.nanoTime();
+        if (normalTellyLastPlaceNanos == 0 || now - normalTellyLastPlaceNanos >= NORMAL_TELLY_PLACE_INTERVAL_NANOS) {
+            if (UseClick.press(client)) {
+                normalTellyLastPlaceNanos = now;
+                normalTellyProgress++;
+            }
+        }
+    }
+
+    private static void stopNormalTelly() {
+        normalTellyActive = false;
+        normalTellyTurnStart = 0;
+        normalTellyTurn.clear();
+        normalTellyLastPlaceNanos = 0;
+        normalTellyLane = 0;
+        normalTellyProgress = 0;
+        normalTellyTurnTicks = 0;
     }
 
     private static void useIfReady(Minecraft client) {
@@ -392,6 +518,7 @@ public final class SprintBridge {
 
     public static void queueUse(Minecraft client) {
         if (client == null || client.thePlayer == null || client.theWorld == null) return;
+        if (normalTellyActive) return;
         UseClick.release(client);
         if (finishValid(client)) {
             if (lastUseTick != clientTick) FINISH.click(clutchHH.isKeyDown());
@@ -418,6 +545,7 @@ public final class SprintBridge {
 
     public static void finishUse(Minecraft client) {
         if (client == null || client.thePlayer == null || client.theWorld == null) return;
+        if (normalTellyActive) return;
         if (FINISH.active()) {
             if (finishValid(client)) {
                 boolean scheduled=FINISH.jump();
@@ -941,6 +1069,7 @@ public final class SprintBridge {
         slabSetupRoom = 0;
         runner = null;
         world = null;
+        stopNormalTelly();
     }
 
     private static void beforePick(Minecraft client) {
