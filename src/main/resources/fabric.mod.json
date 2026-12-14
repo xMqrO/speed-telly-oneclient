@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "id": "sprintbridge",
+  "version": "1.7.13+oneclient.2",
+  "name": "Speed Telly",
+  "description": "Hold a key to run a timed sprint, jump and bridge sequence.",
+  "authors": [
+    "DanielAtias"
+  ],
+  "contributors": [
+    "GriGlow",
+    "aliaggah"
+  ],
+  "contact": {
+    "homepage": "https://github.com/DanielAtiasYT/speed-telly",
+    "sources": "https://github.com/DanielAtiasYT/speed-telly"
+  },
+  "license": "GPL-3.0-only",
+  "environment": "client",
+  "entrypoints": {
+    "main": [
+      "dev.sprintbridge.client.SpeedTellyFabric"
+    ]
+  },
+  "mixins": [
+    "sprintbridge.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "minecraft": "1.8.9"
+  }
+}

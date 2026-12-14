@@ -1,0 +1,16 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "dev.sprintbridge.mixin",
+  "compatibilityLevel": "JAVA_8",
+  "client": [
+    "MixinMinecraftTick",
+    "MixinEntityRenderer",
+    "MixinMouseHelper",
+    "MixinGuiControls",
+    "MixinPlayerTick"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

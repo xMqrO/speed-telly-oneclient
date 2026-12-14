@@ -1,0 +1,8 @@
+out/
+dist/
+reference/
+tools/lib/
+tools/out/
+__pycache__/
+*.pyc
+*.log
