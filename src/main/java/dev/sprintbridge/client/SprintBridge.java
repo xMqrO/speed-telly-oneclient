@@ -360,7 +360,9 @@ public final class SprintBridge {
         if (normalBridge && activate.isKeyDown() && client.thePlayer.onGround
                 && client.inGameHasFocus && client.currentScreen == null) {
             client.entityRenderer.getMouseOver(1);
-            if (beforeInput(client)) {
+            MovingObjectPosition hit = client.objectMouseOver;
+            if (hit != null && hit.typeOfHit == MovingObjectPosition.MovingObjectType.BLOCK
+                    && item(client.thePlayer.getHeldItem()) instanceof ItemBlock) {
                 long now = System.nanoTime();
                 if (normalBridgeLastPlaceNanos == 0 || now - normalBridgeLastPlaceNanos >= 250_000_000L) {
                     if (UseClick.press(client)) {
