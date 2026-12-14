@@ -993,30 +993,39 @@ public final class SprintBridge {
         }
         // Clutch / void save: clutch key held, falling, no block below within
         // three blocks. Look straight down and place blocks under the feet at
-        // human pace until landing or key release.
-        if (clutchSave != null && clutchSave.isKeyDown() && runner != null && !runner.onGround) {
-            double vy = getVelocity(runner).y;
-            if (vy < 0) {
-                int feetY = (int)Math.floor(runner.posY);
-                boolean hasSupport = false;
-                for (int y = feetY; y > feetY - 4; y--) {
-                    BlockPos pos = new BlockPos((int)Math.floor(runner.posX), y, (int)Math.floor(runner.posZ));
-                    IBlockState state = world.getBlockState(pos);
-                    if (state.getBlock().getMaterial() != Material.air) {
-                        hasSupport = true;
-                        break;
-                    }
-                }
-                if (!hasSupport) {
-                    clutchSaving = true;
-                    applyLook(runner.rotationYaw, 90.0f);
-                    long now = System.nanoTime();
-                    if (clutchLastPlaceNanos == 0 || now - clutchLastPlaceNanos >= 200_000_000L) {
-                        if (UseClick.press(client)) {
-                            clutchLastPlaceNanos = now;
+        // human pace until landing or key release. Works even when not in a
+        // speed-telly bridge - grabs the live player/world from the client.
+        if (clutchSave != null && clutchSave.isKeyDown()) {
+            EntityPlayerSP p = client.thePlayer;
+            WorldClient w = client.theWorld;
+            if (runner == null || runner != p || world != w) {
+                runner = p;
+                world = w;
+            }
+            if (runner != null && !runner.onGround) {
+                double vy = getVelocity(runner).y;
+                if (vy < 0) {
+                    int feetY = (int)Math.floor(runner.posY);
+                    boolean hasSupport = false;
+                    for (int y = feetY; y > feetY - 4; y--) {
+                        BlockPos pos = new BlockPos((int)Math.floor(runner.posX), y, (int)Math.floor(runner.posZ));
+                        IBlockState state = world.getBlockState(pos);
+                        if (state.getBlock().getMaterial() != Material.air) {
+                            hasSupport = true;
+                            break;
                         }
                     }
-                    return;
+                    if (!hasSupport) {
+                        clutchSaving = true;
+                        applyLook(runner.rotationYaw, 90.0f);
+                        long now = System.nanoTime();
+                        if (clutchLastPlaceNanos == 0 || now - clutchLastPlaceNanos >= 200_000_000L) {
+                            if (UseClick.press(client)) {
+                                clutchLastPlaceNanos = now;
+                            }
+                        }
+                        return;
+                    }
                 }
             }
         }
