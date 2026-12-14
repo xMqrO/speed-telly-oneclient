@@ -991,10 +991,10 @@ public final class SprintBridge {
             tryLateClick(client);
             return;
         }
-        // Clutch / void save: clutch key held, falling, no block below within
-        // three blocks. Look straight down and place blocks under the feet at
-        // human pace until landing or key release. Works even when not in a
-        // speed-telly bridge - grabs the live player/world from the client.
+        // Clutch / void save: clutch key held, falling, a block below within
+        // reach. Looks down at the nearest block face and places blocks under
+        // the feet at human pace until landing or key release. Works even when
+        // not in a speed-telly bridge - grabs the live player/world from the client.
         if (clutchSave != null && clutchSave.isKeyDown()) {
             EntityPlayerSP p = client.thePlayer;
             WorldClient w = client.theWorld;
@@ -1006,18 +1006,35 @@ public final class SprintBridge {
                 double vy = getVelocity(runner).y;
                 if (vy < 0) {
                     int feetY = (int)Math.floor(runner.posY);
-                    boolean hasSupport = false;
-                    for (int y = feetY; y > feetY - 4; y--) {
-                        BlockPos pos = new BlockPos((int)Math.floor(runner.posX), y, (int)Math.floor(runner.posZ));
-                        IBlockState state = world.getBlockState(pos);
-                        if (state.getBlock().getMaterial() != Material.air) {
-                            hasSupport = true;
-                            break;
+                    boolean found = false;
+                    BlockPos target = null;
+                    // Search downward and outward for a reachable block face.
+                    for (int y = feetY; y > feetY - 4 && !found; y--) {
+                        for (int dx = -1; dx <= 1 && !found; dx++) {
+                            for (int dz = -1; dz <= 1 && !found; dz++) {
+                                BlockPos pos = new BlockPos(
+                                        (int)Math.floor(runner.posX) + dx,
+                                        y,
+                                        (int)Math.floor(runner.posZ) + dz);
+                                IBlockState state = world.getBlockState(pos);
+                                if (state.getBlock().getMaterial() != Material.air) {
+                                    double dist = pos.distanceSqToCenter(runner.posX, runner.posY, runner.posZ);
+                                    if (dist < 25.0) { target = pos; found = true; }
+                                }
+                            }
                         }
                     }
-                    if (!hasSupport) {
+                    if (found && target != null) {
                         clutchSaving = true;
-                        applyLook(runner.rotationYaw, 90.0f);
+                        // Aim down at the target block so the raycast can attach.
+                        double dx = target.getX() + 0.5 - runner.posX;
+                        double dz = target.getZ() + 0.5 - runner.posZ;
+                        double horizontal = Math.sqrt(dx * dx + dz * dz);
+                        double dy = target.getY() + 1.0 - (runner.posY + runner.getEyeHeight());
+                        float yaw = (float)Math.toDegrees(Math.atan2(-dx, dz));
+                        float pitch = (float)Math.toDegrees(Math.atan2(-dy, Math.max(horizontal, 0.1)));
+                        applyLook(yaw, pitch);
+                        client.entityRenderer.getMouseOver(1);
                         long now = System.nanoTime();
                         if (clutchLastPlaceNanos == 0 || now - clutchLastPlaceNanos >= 200_000_000L) {
                             if (UseClick.press(client)) {
