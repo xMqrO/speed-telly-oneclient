@@ -153,6 +153,11 @@ public final class SprintBridge {
     private static final int FIRST_CONTACT_TICKS = 4;
     private static double speedStrokeMix;
 
+    // Human-like micro variation so placements don't land on the exact same
+    // sub-tick or face center every block. Reset at the start of each run.
+    private static float humanPitchJitter;
+    private static int humanLastPlaced;
+
     private static final ClutchFinish FINISH = new ClutchFinish();
 
     private static boolean finishValid(Minecraft client) {
@@ -832,6 +837,8 @@ public final class SprintBridge {
         headingBias = 0;
         clicks.start(sample);
         placed.clear();
+        humanLastPlaced = 0;
+        humanPitchJitter = 0;
         takeoff = candidate = null;
         beforeUse = null;
         preview = null;
@@ -1211,7 +1218,7 @@ public final class SprintBridge {
         earlyClassicAfterFlat = false;
         speedStrokeMix = Double.NaN;
         sideAirEnd = approachSideTick = approachBackTick = -1;
-        flatJump = opener || flats.isKeyDown() || queuedFlat;
+        flatJump = flats.isKeyDown() || queuedFlat;
         lastLandingEdge = !opener && bridgeAim != null && placed.contains(takeoff)
                 ? getEntityPos(runner).subtract(Vec3d.ofCenter(takeoff)).dotProduct(unit(bridgeAim.outward())) - .5
                 : Double.NaN;
@@ -1399,6 +1406,8 @@ public final class SprintBridge {
             angle += offset(PLACEMENT_YAW);
             speedYaw = placementYaw + returnSign * (float)angle;
             speedYaw = ordinaryPlacementHeading(speedYaw);
+            // Human yaw jitter: don't hit the exact face center every block.
+            speedYaw += returnSign * (float) random.nextDouble(-1.2, 1.2);
         }
         // Use the actual five-block finish to decide when normal braking can resume.
         // A queued or repeated flat starts a new recovery on its first following speed.
@@ -2590,6 +2599,13 @@ public final class SprintBridge {
         if (!flatJump && CYCLE.backward() && !returning && !placed.isEmpty()) {
             pitch = Math.max(pitch, runner.rotationPitch);
         }
+        // Human pitch jitter: micro vertical wobble so each click isn't identical.
+        // Re-roll only when a new block is placed, so the turn sweep stays smooth.
+        if (placed.size() != humanLastPlaced) {
+            humanLastPlaced = placed.size();
+            humanPitchJitter = (float) AimRandom.current().nextDouble(-0.7, 0.7);
+        }
+        pitch += humanPitchJitter;
         float delta = yaw - runner.rotationYaw;
         runner.setAngles((float)(delta / 0.15), (float)((runner.rotationPitch - pitch) / 0.15));
         // In 1.8 the vanilla selection ray uses rotationYawHead; mouse look
