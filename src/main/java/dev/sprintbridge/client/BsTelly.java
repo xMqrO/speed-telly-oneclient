@@ -52,13 +52,20 @@ public final class BsTelly {
     private static final float ACTIVATION_PITCH = 75.0f;
     private static final int[] ALLOWED_PLACE_FACES = {2, 3, 4, 5, 1};
     private static final double[] FACE_HIT_OFFSETS = {0.5, 0.25, 0.75, 0.15, 0.85};
+    private static final String[] UNPLACEABLE_EXACT = {
+            "snow_layer", "web", "sapling", "daylight_detector", "beacon", "banner",
+            "end_portal_frame", "end_portal", "lever", "stone_button", "wooden_button",
+            "skull", "cactus", "double_plant", "waterlily", "carpet", "tripwire_hook",
+            "tallgrass", "yellow_flower", "red_flower", "flower_pot", "sign", "ladder",
+            "torch", "redstone_torch", "unlit_redstone_torch", "gravel", "clay", "sand",
+            "soul_sand", "chest", "trapped_chest", "ender_chest", "furnace", "lit_furnace",
+            "jukebox", "enchanting_table", "dropper", "dispenser", "hopper", "anvil",
+            "noteblock", "crafting_table", "mob_spawner", "brewing_stand", "bed"
+    };
     private static final String[] UNPLACEABLE_CONTAINS = {
-            "stairs", "slab", "fence", "pane", "rail", "door", "torch", "pumpkin",
-            "flower", "sapling", "banner", "button", "skull", "web", "carpet",
-            "cactus", "sign", "mushroom", "snow_layer", "sand", "gravel", "clay",
-            "soul_sand", "chest", "furnace", "crafting_table", "hopper", "anvil",
-            "noteblock", "jukebox", "enchanting_table", "brewing_stand", "bed", "ladder",
-            "tnt", "water", "lava", "portal", "sponge"
+            "stairs", "slab", "fence", "pane", "rail", "door",
+            "torch", "pumpkin", "flower", "sapling", "banner", "button",
+            "skull", "web", "carpet", "cactus", "sign", "mushroom"
     };
 
     private static boolean running;
@@ -228,9 +235,11 @@ public final class BsTelly {
         boolean use = phase >= 7;
         applyMovement(p, FORWARD[phase], strafe, jumping, sprinting);
         useWindow = use;
-        if (use) attemptPlacement(mc, p);
         int nextPhase = (phase + 1) % YAW.length;
         setRotationTarget(p, baseYaw + YAW[nextPhase], PITCH[nextPhase], 50L, now());
+        // Placement runs after the next target is captured so the aim override
+        // is not overwritten before this tick's Use input is processed.
+        if (use) attemptPlacement(mc, p);
         cyclePhase = nextPhase;
     }
 
@@ -978,6 +987,8 @@ public final class BsTelly {
         String name = stack.getItem().getUnlocalizedName(stack);
         if (name == null) return true;
         name = name.toLowerCase();
+        if (name.startsWith("tile.")) name = name.substring(5);
+        for (String bad : UNPLACEABLE_EXACT) if (name.equals(bad)) return false;
         for (String bad : UNPLACEABLE_CONTAINS) if (name.contains(bad)) return false;
         return true;
     }
