@@ -100,6 +100,7 @@ final class SpeedTellyScreen extends GuiScreen {
             button(40, 0, 62, wide, "");
             button(42, 0, 86, wide, "");
             button(43, 0, 110, wide, "Reset to defaults");
+            button(44, 0, 134, wide, "");
         }
         buttonList.add(new GuiButton(90, left, top + 184, wide, 20, "Done"));
     }
@@ -213,6 +214,9 @@ final class SpeedTellyScreen extends GuiScreen {
             Legit.setHumanClicks(true);
             Legit.reroll();
             ok("Legit input reset to defaults");
+        } else if (id == 44) {
+            ClickSound.setEnabled(!ClickSound.enabled());
+            ok("Click sounds: " + (ClickSound.enabled() ? "on" : "off"));
         }
     }
 
@@ -412,6 +416,7 @@ final class SpeedTellyScreen extends GuiScreen {
         } else if (page == LEGIT) {
             relabel(40, "Mouse-safe aim: " + (Legit.rotations() ? "ON" : "OFF"));
             relabel(42, "Click hold: " + (Legit.humanClicks() ? "HUMAN (28-70 ms)" : "FAST (12 ms)"));
+            relabel(44, "Click sounds: " + (ClickSound.enabled() ? "ON" : "OFF"));
             drawCenteredString(fontRendererObj, "Human input", width / 2, top + 28, 0xffffff);
             drawCenteredString(fontRendererObj, Legit.sensitivityLine(), width / 2, top + 42, 0xffff55);
             drawCenteredString(fontRendererObj, clip("Saved in config/speed-telly-legit.txt"), width / 2, top + 160, 0x999999);
@@ -520,6 +525,7 @@ final class SpeedTellyScreen extends GuiScreen {
                 case 40: return "Rounds every turn to whole mouse counts at your sensitivity. A rotation off that grid cannot come from a mouse.";
                 case 42: return "Human holds the use button 28-70 ms. Fast restores the original 12 ms pulse.";
                 case 43: return "Mouse-safe aim on, human click hold.";
+                case 44: return "Plays a CreamyKeys click sound for every right click the mod places (each block placement, drag-click chain, clutch and HH click).";
                 default: return null;
             }
         }

@@ -695,6 +695,7 @@ public final class SprintBridge {
             placementTurnAmount = "off".equals(turnAmount) ? 0 : 100;
         }
         Legit.init();
+        ClickSound.init();
     }
 
     static void queueMiss() { queuedMissPlayer = Minecraft.getMinecraft().thePlayer; }

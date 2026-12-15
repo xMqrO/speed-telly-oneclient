@@ -27,6 +27,7 @@ final class UseClick {
         }
         if (code>=0) {
             KeyBinding.onTick(code);
+            ClickSound.play(mc);
             return true;
         }
         int button=code+100;
@@ -45,6 +46,7 @@ final class UseClick {
         }
         pulseCode=code;
         pressed=true;
+        ClickSound.play(mc);
         return true;
     }
 
