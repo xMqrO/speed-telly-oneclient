@@ -292,7 +292,7 @@ final class ClutchFinish {
 
     /** Predict the footprint before the vertical collision, never write motion to the player. */
     private boolean plan(boolean ground, boolean sprint, double vertical, double lateral) {
-        lowerDouble=lowerFloorPair=false;
+        lowerDouble=lowerFloorPair=nearClutch=false;
         double initialVertical = vertical;
         double d = along, s = across, y = foot, velocity = speed;
         int startY = (int)Math.floor(foot+.01);
@@ -341,9 +341,6 @@ final class ClutchFinish {
                                     face=lip; lane=row; floor=level-1; remaining=2; lowerDouble=lowerFloorPair=true;
                                     return true;
                                 }
-                                // A far lip three or more blocks out is beyond reach by the time
-                                // the player is over the gap; take the near chain below instead.
-                                if (n>=3) break;
                                 if (n>available || !reachable(tick,ground,sprint,lip,level,row,n,initialVertical)) break;
                                 face = lip;
                                 floor = level;
