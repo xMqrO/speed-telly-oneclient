@@ -365,7 +365,8 @@ final class ClutchFinish {
                                 if (!free(i,level-1,row) || !passage(i,level,row)) break;
                             }
                             int count=contact-base;
-                            if (base>=0 && count>=1 && count<=4 && count<=available) {
+                            if (base>=0 && count>=1 && count<=4 && count<=available
+                                    && nearViable(ground,sprint,base,count,level,row)) {
                                 face=base; floor=level; lane=row; remaining=count; nearClutch=true;
                                 lowerDouble=lowerFloorPair=false;
                                 return true;
@@ -390,6 +391,44 @@ final class ClutchFinish {
             vertical = (vertical-.08)*.98;
         }
         return false;
+    }
+
+    // The near chain starts placing on the tick after this plan, so it only
+    // works while the launch position is still behind the first gap cell.
+    // Predict the launch tick and reproduce the contact sweep: any target
+    // already behind the player or out of reach would abort in CLUTCH.
+    private boolean nearViable(boolean ground, boolean sprint, int base, int count, int level, int row) {
+        double d=along, y=foot, v=speed, vy=vertical;
+        if (ground) {
+            v += (sprint ? .2 : 0) + .098 * (sprint ? 1.3 : 1);
+            d += v;
+            v *= .546;
+            y += .42;
+            vy = (.42 - .08) * .98;
+        }
+        double eyeH = eye - foot;
+        double inset = anchorFace(base,level-1,row)==Face.BOTTOM ? .55 : .10;
+        if (d >= base + 1 - .02) return false;
+        for (int i=0; i<count; ++i) {
+            double forward = base + 1 + i - d;
+            if (forward <= .02) return false;
+            if (i==0) {
+                double height = y + eyeH - (level - inset);
+                if (forward*forward + height*height > 4.45*4.45) return false;
+            }
+            double above = Math.max(0, y + eyeH - level);
+            if (forward*forward + above*above > 4.45*4.45) return false;
+            // Placement happens before this tick's movement; the next look
+            // interval belongs to the next block in the chain.
+            v += .0196 * (sprint ? 1.3 : 1);
+            d += v;
+            v *= .91;
+            y += vy;
+            vy = (vy - .08) * .98;
+            if (y <= level && vy <= 0) return false;
+            if (i < count-1 && d >= base + 2 + i - .02) return false;
+        }
+        return true;
     }
 
     // Continue the same flight another block down. The two new cells
