@@ -855,7 +855,9 @@ public final class BsTelly {
     private static boolean isStrictOneBelow(EntityPlayerSP p, int y) {
         if (y == currentBelowTargetY(p) || y == strictBelowTargetY(p)) return true;
         if (y == floor(p.prevPosY) - 1) return true;
-        return p.motionY > 0.0 || p.posY > p.prevPosY + 1.0E-4;
+        return !isDiagonalMovementContext()
+                && (p.motionY > 0.0 || p.posY > p.prevPosY + 1.0E-4)
+                && y == currentBelowTargetY(p) + 1;
     }
 
     private static double stableBelowReferenceY(EntityPlayerSP p) {
