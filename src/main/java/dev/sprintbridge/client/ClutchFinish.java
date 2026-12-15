@@ -325,7 +325,7 @@ final class ClutchFinish {
                     if (tick>=2 && contact>from && Math.abs(s-row-.5)<.49
                             && free(contact,level-1,row) && passage(contact,level,row)) {
                         int available=view.available();
-                        for (int n=1; n<=3 && n<tick; ++n) {
+                        for (int n=1; n<=4 && n<tick; ++n) {
                             int lip = contact+n;
                             if (floorAnchor(lip,level,row) && passage(lip,level,row)
                                     && lip-d>.30 && lip-along<9) {
@@ -609,12 +609,13 @@ final class ClutchFinish {
     }
 
     private void configure(OffsetProfile p) {
-        double spread=.035+p.delta(OffsetProfile.Group.CLUTCH,CLUTCH_SPREAD);
+        double spread=Math.max(0,.035+p.delta(OffsetProfile.Group.CLUTCH,CLUTCH_SPREAD));
         double roofSpread=Math.max(0,.035+p.delta(OffsetProfile.Group.HH,HH_SPREAD));
-        faceSide=.50+p.delta(OffsetProfile.Group.CLUTCH,CLUTCH_SIDE)+noise(spread);
-        faceHeight=.57+p.delta(OffsetProfile.Group.CLUTCH,CLUTCH_HEIGHT)+noise(spread);
-        // HH sliders reach the face edges and the whole face as spread; keep
-        // the aim point inside the face so the ray still hits the right block.
+        // Clutch and HH sliders reach the face edges and the whole face as
+        // spread; keep the aim point inside the face so the ray still hits
+        // the right block.
+        faceSide=clamp(.50+p.delta(OffsetProfile.Group.CLUTCH,CLUTCH_SIDE)+noise(spread),.05,.95);
+        faceHeight=clamp(.57+p.delta(OffsetProfile.Group.CLUTCH,CLUTCH_HEIGHT)+noise(spread),.05,.95);
         roofSide=clamp(.50+p.delta(OffsetProfile.Group.HH,HH_SIDE)+noise(roofSpread),.05,.95);
         roofHeight=clamp(.40+p.delta(OffsetProfile.Group.HH,HH_HEIGHT)+noise(roofSpread),.05,.95);
         ease=.55+p.delta(OffsetProfile.Group.CLUTCH,CLUTCH_EASE);
