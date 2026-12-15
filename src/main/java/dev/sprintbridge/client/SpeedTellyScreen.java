@@ -176,14 +176,10 @@ final class SpeedTellyScreen extends GuiScreen {
                 return;
             case 6:
                 SprintBridge.toggleNormalTelly();
-                boolean tellyOn = SprintBridge.normalTelly();
-                int tellySpeed = SprintBridge.normalTellySpeed();
-                String tellyMsg = tellyOn ? ("SLOW (" + tellySpeed + " ticks)") : "OFF";
-                ok("Normal telly: " + tellyMsg);
+                ok("BS legit telly: " + (SprintBridge.normalTelly() ? "ON - sneak, look down at the edge, hold RMB, release sneak" : "OFF"));
                 return;
             case 7:
-                SprintBridge.cyclenormalTellySpeed();
-                ok("Normal telly speed: " + SprintBridge.normalTellySpeed() + " ticks per entry sweep");
+                ok("To start: hold a block, sneak, look steeply down at the edge face, wait for Activate?, hold RMB and release sneak");
                 return;
             case 1: mc.displayGuiScreen(new OffsetScreen(this)); return;
             case 2:
@@ -390,11 +386,8 @@ final class SpeedTellyScreen extends GuiScreen {
             relabel(3, SprintBridge.missQueued() ? "Miss queued (next jump)" : "Queue miss (next jump)");
             relabel(4, "First jump: " + (SprintBridge.firstTelly() ? "TELLY" : "4B FLAT"));
             relabel(5, "Speed pace: " + (SprintBridge.relaxedPace() ? "RELAXED" : "NORMAL"));
-            boolean tellyOn = SprintBridge.normalTelly();
-            int tellySpeed = SprintBridge.normalTellySpeed();
-            String tellyMsg = tellyOn ? ("SLOW (" + tellySpeed + "t)") : "OFF";
-            relabel(6, "Normal telly: " + tellyMsg);
-            relabel(7, "Speed: " + tellySpeed + "t");
+            relabel(6, "BS legit telly: " + (SprintBridge.normalTelly() ? "ON" : "OFF"));
+            relabel(7, "How to start");
             drawCenteredString(fontRendererObj, "Last speed: " + SprintBridge.lastSpeed(), width / 2, top + 48, 0xeeeeee);
             drawCenteredString(fontRendererObj, clip("Last opener: " + SprintBridge.lastOpener()), width / 2, top + 60, 0xeeeeee);
             drawString(fontRendererObj, "Turn", left + wide - 92, top + 124, 0xffffff);
@@ -494,8 +487,8 @@ final class SpeedTellyScreen extends GuiScreen {
                 case 3: return "Make the next jump miss on purpose, to practice recovery.";
                 case 4: return "Start the run with a normal speed telly instead of the 4B flat. Click to switch back.";
                 case 5: return "Relaxed stretches the entry sweep from three ticks to six, so the mouse turns half as fast and the clicks spread through the flight. Click for the original sweep.";
-                case 6: return "Normal telly: ON/OFF toggle. Entry sweep takes N ticks instead of 3. Default 8 ticks (speed telly = 3). Higher = slower.";
-                case 7: return "Cycle Normal telly entry sweep speed: 3 (speed telly) -> 6 (relaxed) -> 8 (default) -> 12 (really slow) -> 3.";
+                case 6: return "BS legit telly (BSLegitTelly): sneak at the edge looking down, hold RMB for Activate?, release sneak to start. Click to toggle.";
+                case 7: return "How to start BS legit telly: hold blocks, sneak, look down (pitch 75+) at the edge side face on a diagonal yaw, wait for Activate?, hold RMB and release sneak.";
                 default: return null;
             }
         }

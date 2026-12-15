@@ -232,6 +232,7 @@ public final class SprintBridge {
 
     public static void tickLook() {
         Minecraft tickClient = Minecraft.getMinecraft();
+        if (BsTelly.running()) { ++clientTick; return; }
         if (tickClient == null || tickClient.thePlayer == null || tickClient.theWorld == null) return;
         ++clientTick;
         if (finishValid(Minecraft.getMinecraft())) FINISH.render(1);
@@ -255,12 +256,13 @@ public final class SprintBridge {
     }
 
     public static boolean controlsLook() {
-        return FINISH.looking() || held() && (sweep.active() || CYCLE.backward() || pitchArc.active() && (opener || openingLedge != null));
+        return BsTelly.controllingLook() || FINISH.looking() || held() && (sweep.active() || CYCLE.backward() || pitchArc.active() && (opener || openingLedge != null));
     }
 
     public static void frameLook(Minecraft client, float partialTicks) {
         if (client == null || client.thePlayer == null || client.theWorld == null) return;
         UseClick.update(client);
+        if (BsTelly.running()) { BsTelly.frame(client, partialTicks); return; }
         if (finishValid(client)) {
             FINISH.render(partialTicks);
             return;
@@ -410,6 +412,7 @@ public final class SprintBridge {
 
     public static void queueUse(Minecraft client) {
         if (client == null || client.thePlayer == null || client.theWorld == null) return;
+        if (BsTelly.running()) return;
         UseClick.release(client);
         if (finishValid(client)) {
             if (lastUseTick != clientTick) FINISH.click(clutchHH.isKeyDown());
@@ -453,6 +456,8 @@ public final class SprintBridge {
 
     static boolean desiredMovementKey(KeyBinding key, boolean physical) {
         Minecraft client = Minecraft.getMinecraft();
+        Boolean bs = BsTelly.desiredKey(client, key, physical);
+        if (bs != null) return bs;
         if (client != null && FINISH.pending() && key == client.gameSettings.keyBindJump) {
             // Manual Space is independent of the finish pulse, including handoff.
             if (physical) return true;
@@ -910,7 +915,7 @@ public final class SprintBridge {
     }
 
     static boolean controlsMovement() {
-        return FINISH.active() || held() && (CYCLE.moving() || normalExitInputs && returning && releasedTurnout && sweep.active());
+        return BsTelly.controlsMovement() || FINISH.active() || held() && (CYCLE.moving() || normalExitInputs && returning && releasedTurnout && sweep.active());
     }
 
     public static boolean held() {
@@ -2656,12 +2661,6 @@ public final class SprintBridge {
         // turns slower and clicks spread through the flight. Same aimNextBlock,
         // same beforeInput/queueUse, same everything — only the entry sweep is
         // stretched.
-        if (normalTelly && ordinarySpeed && !fourBlockSpeed) {
-            ClassicPlan slower = planClassicWithEntry(immediate, normalTellyEntryTicks, normalTellyEntryTicks);
-            if (slower != null && slower.landingAdvance() >= BridgeAim.CLASSIC_FRONT_EDGE - landingInset - .12
-                    && slower.launchReserve() >= -.10) return slower;
-        }
-
         if (relaxedPace && ordinarySpeed && !immediate && !fourBlockSpeed) {
             ClassicPlan slower = planClassicWithEntry(immediate, RELAXED_ENTRY_TICKS, RELAXED_ENTRY_TICKS);
             if (slower != null && slower.landingAdvance() >= BridgeAim.CLASSIC_FRONT_EDGE - landingInset - .12
