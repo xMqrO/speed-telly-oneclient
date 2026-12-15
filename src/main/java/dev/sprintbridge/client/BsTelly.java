@@ -77,7 +77,7 @@ public final class BsTelly {
     private static String lastPrompt = "";
 
     private static int setupTick;
-    private static int setupJumpTick = 6;
+    private static int setupJumpTick = 2;
     private static int cyclePhase = 19;
     private static float baseYaw;
     private static int travelX, travelZ;
@@ -233,14 +233,13 @@ public final class BsTelly {
         float strafe = STRAFE[phase];
         boolean sprinting = phase == 0 || phase == 1;
         boolean jumping = phase >= 1 && phase <= 19;
-        boolean use = phase >= 7;
         applyMovement(p, FORWARD[phase], strafe, jumping, sprinting);
-        useWindow = use;
+        useWindow = true;
         int nextPhase = (phase + 1) % YAW.length;
         setRotationTarget(p, baseYaw + YAW[nextPhase], PITCH[nextPhase], 50L, now());
         // Placement runs after the next target is captured so the aim override
         // is not overwritten before this tick's Use input is processed.
-        if (use) attemptPlacement(mc, p);
+        attemptPlacement(mc, p);
         cyclePhase = nextPhase;
     }
 
@@ -394,7 +393,7 @@ public final class BsTelly {
         travelX = travel[0];
         travelZ = travel[1];
         baseYaw = diagonalForTravel(travelX, travelZ);
-        setupJumpTick = jumpTickForLip(lipAlong(p, travel[0], travel[1]));
+        setupJumpTick = 2;
         log("start yaw=" + p.rotationYaw + " travel=(" + travelX + "," + travelZ + ") baseYaw=" + baseYaw
                 + " jumpTick=" + setupJumpTick
                 + " pos=" + String.format("%.2f,%.2f,%.2f", p.posX, p.posY, p.posZ));
@@ -425,28 +424,7 @@ public final class BsTelly {
         setRotationTarget(p, baseYaw, 74.52f, 50L, now());
     }
 
-    private static double lipAlong(EntityPlayerSP p, int tx, int tz) {
-        int standX = floor(p.posX), standZ = floor(p.posZ);
-        if (tx > 0) return (standX + 1) - p.posX;
-        if (tx < 0) return p.posX - standX;
-        if (tz > 0) return (standZ + 1) - p.posZ;
-        return p.posZ - standZ;
-    }
 
-    // Setup backs along the travel axis. Pick the first tick at which the
-    // player's box clears the supporting block so the jump fires while still
-    // grounded; the script's fixed tick 6 only fits a lip near 0.65.
-    private static int jumpTickForLip(double lip) {
-        double need = Math.max(0.05, lip) + 0.30 + 0.02;
-        double v = 0.0, dist = 0.0;
-        // The start tick only turns the camera; setupTick 0 is movement tick 1.
-        for (int n = 1; n <= 12; n++) {
-            v = v * 0.546 + 0.1;
-            dist += v;
-            if (dist >= need) return Math.max(0, Math.min(10, n - 1));
-        }
-        return 6;
-    }
 
     private static void stop() {
         stop(null);
