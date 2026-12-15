@@ -74,6 +74,8 @@ public final class BsTelly {
 
     private static long activatePromptAt, promptBrokeAt;
     private static boolean activationMovementHeld;
+    private static boolean holdWasDown, holdRun;
+    private static long lastKeyHintAt;
     private static String lastPrompt = "";
 
     private static int setupTick;
@@ -195,6 +197,7 @@ public final class BsTelly {
         }
         // Freeze guard: the game stopped ticking us for more than 300 ms.
         if (mc.currentScreen != null) { stop("screen opened"); return; }
+        if (holdRun && !SprintBridge.holdKeyDown()) { stop("hold released"); return; }
         if (lastTickAt != 0L && t - lastTickAt > 300L) { stop("tick freeze"); return; }
         lastTickAt = t;
         EntityPlayerSP p = mc.thePlayer;
@@ -257,6 +260,22 @@ public final class BsTelly {
         long t = now();
         if (p == null) { clearPrompt(); return; }
         if (SprintBridge.held()) { clearPrompt(); return; }
+        boolean holdDown = SprintBridge.holdKeyDown();
+        boolean holdPressed = holdDown && !holdWasDown;
+        holdWasDown = holdDown;
+        if (holdPressed) {
+            if (isAtBridgeStart(mc, p)) {
+                clearPrompt();
+                beginAutomation(mc, p);
+                holdRun = true;
+                return;
+            }
+            if (t - lastKeyHintAt >= 1200L) {
+                lastKeyHintAt = t;
+                updatePromptText("Stand at the edge facing the gap");
+                if (mc.ingameGUI != null) mc.ingameGUI.setRecordPlayingMessage("Stand at the edge facing the gap");
+            }
+        }
         boolean mouseDown = Mouse.isCreated() && Mouse.isButtonDown(1);
         boolean ready = activatePromptAt != 0L && t - activatePromptAt >= 1000L;
         boolean suppress = activatePromptAt != 0L && t - activatePromptAt >= 850L;
@@ -278,6 +297,7 @@ public final class BsTelly {
         suppressPhysicalUse(mc);
         showPrompt("Activate?", t);
         if (!p.isSneaking() && mouseDown && isUsableBlockStack(p.getHeldItem())) {
+            holdRun = false;
             activatePromptAt = 0L;
             promptBrokeAt = 0L;
             setActivationHold(false);
@@ -325,8 +345,11 @@ public final class BsTelly {
      * matching curve diagonal at start.
      */
     private static boolean isAtBridgeEdge(Minecraft mc, EntityPlayerSP p) {
+        return p.rotationPitch >= ACTIVATION_PITCH && isAtBridgeStart(mc, p);
+    }
+
+    private static boolean isAtBridgeStart(Minecraft mc, EntityPlayerSP p) {
         if (!isUsableBlockStack(p.getHeldItem())) return false;
-        if (p.rotationPitch < ACTIVATION_PITCH) return false;
         if (!p.onGround) return false;
         int standX = floor(p.posX), standZ = floor(p.posZ);
         int floorY = floor(p.posY) - 1;
@@ -433,6 +456,7 @@ public final class BsTelly {
     private static void stop(String reason) {
         if (running && reason != null) log("stop: " + reason);
         running = false;
+        holdRun = false;
         setupTick = 0;
         cyclePhase = 19;
         rotationActive = false;

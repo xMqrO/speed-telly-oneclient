@@ -176,10 +176,10 @@ final class SpeedTellyScreen extends GuiScreen {
                 return;
             case 6:
                 SprintBridge.toggleNormalTelly();
-                ok("BS legit telly: " + (SprintBridge.normalTelly() ? "ON - sneak, look down at the edge, hold RMB, release sneak" : "OFF"));
+                ok("BS legit telly: " + (SprintBridge.normalTelly() ? "ON - hold blocks at the edge facing the gap, press the hold key" : "OFF"));
                 return;
             case 7:
-                ok("To start: hold a block, sneak, look steeply down at the edge face, wait for Activate?, hold RMB and release sneak");
+                ok("To start: hold blocks, stand at the edge facing the gap, press/hold the hold key. Or sneak looking down at the edge, wait for Activate?, hold RMB and release sneak.");
                 return;
             case 1: mc.displayGuiScreen(new OffsetScreen(this)); return;
             case 2:
@@ -487,8 +487,8 @@ final class SpeedTellyScreen extends GuiScreen {
                 case 3: return "Make the next jump miss on purpose, to practice recovery.";
                 case 4: return "Start the run with a normal speed telly instead of the 4B flat. Click to switch back.";
                 case 5: return "Relaxed stretches the entry sweep from three ticks to six, so the mouse turns half as fast and the clicks spread through the flight. Click for the original sweep.";
-                case 6: return "BS legit telly (BSLegitTelly): sneak at the edge looking down, hold RMB for Activate?, release sneak to start. Click to toggle.";
-                case 7: return "How to start BS legit telly: hold blocks, sneak, look down (pitch 75+) at the edge side face on a diagonal yaw, wait for Activate?, hold RMB and release sneak.";
+                case 6: return "BS legit telly (BSLegitTelly). When ON, the hold key starts BS legit telly (stand at the edge facing the gap holding blocks) instead of the regular speed telly. Sneak + look down + hold RMB + release sneak also works. Click to toggle.";
+                case 7: return "How to start BS legit telly: hold blocks, stand at the edge facing the gap, press/hold the hold key. Alternative: sneak looking steeply down at the edge, wait for Activate?, hold RMB 1s, release sneak. Release any movement key or the hold key to stop.";
                 default: return null;
             }
         }

@@ -838,6 +838,9 @@ public final class SprintBridge {
 
     static boolean normalTelly() { return normalTelly; }
 
+    /** The BS legit telly uses the same hold key; regular speed telly never starts while it is on. */
+    static boolean holdKeyDown() { return activate != null && activate.isKeyDown(); }
+
     static void toggleNormalTelly() {
         normalTelly = !normalTelly;
         savePreference(NORMAL_TELLY_PREFERENCE, normalTelly ? "on" : "off");
@@ -1143,7 +1146,7 @@ public final class SprintBridge {
         clutchSaving = false;
         clutchTurnStart = 0;
         clutchTurn.clear();
-        boolean mainHeld = activate.isKeyDown();
+        boolean mainHeld = activate.isKeyDown() && !normalTelly();
         boolean flatHeld = flats.isKeyDown();
         if (runner == null) {
             // The main key is a hold buffer. Airborne presses acquire no input or camera
