@@ -49,11 +49,6 @@ public final class BsTelly {
 
     private static final double SENSITIVITY_QUANTUM = 0.03404715;
     private static final int[] YAW_NUDGE_PATTERN = {0, 1, -1, 2, -2};
-    private static final double ACTIVATION_ACROSS_MIN = 0.38;
-    private static final double ACTIVATION_ACROSS_MAX = 0.65;
-    private static final double ACTIVATION_HEIGHT_MIN = 0.25;
-    private static final double ACTIVATION_HEIGHT_MAX = 0.75;
-    private static final float ACTIVATION_YAW_TOLERANCE = 2.0f;
     private static final float ACTIVATION_PITCH = 75.0f;
     private static final int[] ALLOWED_PLACE_FACES = {2, 3, 4, 5, 1};
     private static final double[] FACE_HIT_OFFSETS = {0.5, 0.25, 0.75, 0.15, 0.85};
@@ -69,13 +64,13 @@ public final class BsTelly {
     private static boolean running;
     private static Object playerRef, worldRef;
     private static long lastTickAt;
-    private static long lastFrameAt;
 
     private static long activatePromptAt, promptBrokeAt;
     private static boolean activationMovementHeld;
     private static String lastPrompt = "";
 
     private static int setupTick;
+    private static int setupJumpTick = 6;
     private static int cyclePhase = 19;
     private static float baseYaw;
     private static int travelX, travelZ;
@@ -101,9 +96,12 @@ public final class BsTelly {
     private static boolean useWindow;
     private static boolean[] initialHold = new boolean[7];
 
-    private static int currentClientTick, placementEvaluationTick;
+    private static int currentClientTick;
     private static boolean placedThisTick;
     private static int lastSuccessfulPlaceTick = Integer.MIN_VALUE;
+    private static int placedCount;
+    private static long lastFailLogAt;
+    private static String lastFailReason = "";
     private static int[] lastPlacedPos, lastSupportPos;
     private static int lastSupportFace = -1;
     private static Map<String, Integer> rejectedTargets = new HashMap<>();
@@ -200,11 +198,12 @@ public final class BsTelly {
 
         syncPlacementTick(p);
         suppressSneak(mc);
+        if (firstTellyPlacementPending) updateAdaptivePlacementAim(p);
         applySmoothedRotation(t, p);
 
         if (setupTick >= 0) {
             if (setupTick < 12) {
-                boolean setupJump = setupTick >= 6;
+                boolean setupJump = setupTick >= setupJumpTick;
                 applyMovement(p, -1.0f, -1.0f, setupJump, false);
                 useWindow = true;
                 if (setupTick == 11) setRotationTarget(p, baseYaw + YAW[19], PITCH[19], 50L, t);
@@ -248,6 +247,7 @@ public final class BsTelly {
         EntityPlayerSP p = mc.thePlayer;
         long t = now();
         if (p == null) { clearPrompt(); return; }
+        if (SprintBridge.held()) { clearPrompt(); return; }
         boolean mouseDown = Mouse.isCreated() && Mouse.isButtonDown(1);
         boolean ready = activatePromptAt != 0L && t - activatePromptAt >= 1000L;
         boolean suppress = activatePromptAt != 0L && t - activatePromptAt >= 850L;
@@ -255,18 +255,19 @@ public final class BsTelly {
 
         boolean edge = isAtBridgeEdge(mc, p);
         if (edge && !p.isSneaking() && activatePromptAt == 0L) edgeHint();
+        else if (!edge && activatePromptAt == 0L) lastHintAt = 0L;
         if (p.isSneaking() && edge) {
             if (activatePromptAt == 0L) { activatePromptAt = t; log("armed at edge"); }
             promptBrokeAt = 0L;
             if (suppress) suppressPhysicalUse(mc);
-            updatePromptText("Activate?");
+            showPrompt("Activate?", t);
             return;
         }
         if (activatePromptAt == 0L) return;
         if (!ready) { clearPrompt(); return; }
         if (promptBrokeAt == 0L) promptBrokeAt = t;
         suppressPhysicalUse(mc);
-        updatePromptText("Activate?");
+        showPrompt("Activate?", t);
         if (!p.isSneaking() && mouseDown && isUsableBlockStack(p.getHeldItem())) {
             activatePromptAt = 0L;
             promptBrokeAt = 0L;
@@ -279,12 +280,25 @@ public final class BsTelly {
     }
 
     private static long lastHintAt;
+    private static long lastPromptRefreshAt;
 
     private static void edgeHint() {
         long t = now();
         if (t - lastHintAt < 1500L) return;
         lastHintAt = t;
         updatePromptText("Sneak to arm");
+        if (Minecraft.getMinecraft().ingameGUI != null)
+            Minecraft.getMinecraft().ingameGUI.setRecordPlayingMessage("Sneak to arm");
+    }
+
+    /** The action-bar line fades on its own, so re-send it while it should stay up. */
+    private static void showPrompt(String text, long t) {
+        if (!text.equals(lastPrompt)) updatePromptText(text);
+        if (t - lastPromptRefreshAt >= 400L) {
+            lastPromptRefreshAt = t;
+            Minecraft mc = Minecraft.getMinecraft();
+            if (mc != null && mc.ingameGUI != null) mc.ingameGUI.setRecordPlayingMessage(text);
+        }
     }
 
     private static final org.apache.logging.log4j.Logger LOG =
@@ -317,7 +331,7 @@ public final class BsTelly {
         else if (travel[0] < 0) lip = p.posX - standX;
         else if (travel[1] > 0) lip = (standZ + 1) - p.posZ;
         else lip = p.posZ - standZ;
-        return lip <= 0.65;
+        return lip <= 1.0;
     }
 
     private static int[] travelFromFacing(float yaw) {
@@ -364,67 +378,15 @@ public final class BsTelly {
         clearPromptText();
     }
 
-    private static boolean isActivationYawAligned(float yaw) {
-        float nearest = Math.round((yaw - 45.0f) / 90.0f) * 90.0f + 45.0f;
-        return Math.abs(wrap(yaw - nearest)) <= ACTIVATION_YAW_TOLERANCE;
-    }
-
-    private static boolean isLookingAtEdge(Minecraft mc, EntityPlayerSP p) {
-        if (!isActivationYawAligned(p.rotationYaw)) return false;
-        Object[] hit = rayCast(mc, p, p.rotationYaw, p.rotationPitch);
-        if (hit == null) return false;
-        int[] pos = (int[]) hit[0];
-        int face = (Integer) hit[1];
-        Vec3 hitVec = (Vec3) hit[2];
-        if (face < 2) return false;
-        if (!isInActivationFaceCenter(face, pos, hitVec)) return false;
-        int[] travel = travelDirectionFromYaw(p.rotationYaw);
-        int travelFace = travel[0] > 0 ? 5 : travel[0] < 0 ? 4 : travel[1] > 0 ? 3 : 2;
-        if (face != travelFace) return false;
-        if (!isPlayerOnActivationBlock(p, pos)) return false;
-        int aheadX = pos[0] + travel[0], aheadZ = pos[2] + travel[1];
-        if (!isReplaceable(mc.theWorld, aheadX, pos[1] + 1, aheadZ)) return false;
-        double lip;
-        if (face == 5) lip = (pos[0] + 1) - p.posX;
-        else if (face == 4) lip = p.posX - pos[0];
-        else if (face == 3) lip = (pos[2] + 1) - p.posZ;
-        else lip = p.posZ - pos[2];
-        return lip <= 0.65;
-    }
-
-    private static boolean isInActivationFaceCenter(int face, int[] pos, Vec3 hitVec) {
-        if (hitVec == null) return false;
-        double localX = hitVec.xCoord - pos[0];
-        double localY = hitVec.yCoord - pos[1];
-        double localZ = hitVec.zCoord - pos[2];
-        double across = (face == 4 || face == 5) ? localZ : localX;
-        if (face == 3 || face == 4) across = 1.0 - across;
-        return across >= ACTIVATION_ACROSS_MIN && across <= ACTIVATION_ACROSS_MAX
-                && localY >= ACTIVATION_HEIGHT_MIN && localY <= ACTIVATION_HEIGHT_MAX;
-    }
-
-    private static boolean isPlayerOnActivationBlock(EntityPlayerSP p, int[] pos) {
-        if (pos == null) return false;
-        if (pos[1] != floor(p.posY - 0.01)) return false;
-        double cx = pos[0] + 0.5, cz = pos[2] + 0.5;
-        return Math.abs(p.posX - cx) <= 0.85 && Math.abs(p.posZ - cz) <= 0.85;
-    }
-
-    private static int[] travelDirectionFromYaw(float yaw) {
-        double r = Math.toRadians(yaw);
-        double rawX = Math.sin(r) - Math.cos(r);
-        double rawZ = -Math.cos(r) - Math.sin(r);
-        if (Math.abs(rawX) >= Math.abs(rawZ)) return new int[]{rawX >= 0.0 ? 1 : -1, 0};
-        return new int[]{0, rawZ >= 0.0 ? 1 : -1};
-    }
-
     private static void beginAutomation(Minecraft mc, EntityPlayerSP p) {
         if (!isUsableBlockStack(p.getHeldItem())) return;
         int[] travel = travelFromFacing(p.rotationYaw);
         travelX = travel[0];
         travelZ = travel[1];
         baseYaw = diagonalForTravel(travelX, travelZ);
+        setupJumpTick = jumpTickForLip(lipAlong(p, travel[0], travel[1]));
         log("start yaw=" + p.rotationYaw + " travel=(" + travelX + "," + travelZ + ") baseYaw=" + baseYaw
+                + " jumpTick=" + setupJumpTick
                 + " pos=" + String.format("%.2f,%.2f,%.2f", p.posX, p.posY, p.posZ));
         antiSwayLane = travelX != 0 ? p.posZ : p.posX;
         antiSwayYawOffset = 0f;
@@ -444,8 +406,34 @@ public final class BsTelly {
         scriptedRotationPitch = p.rotationPitch;
         for (int i = 0; i < initialHold.length; i++) initialHold[i] = false;
         resetControllerState();
+        suppressSneak(mc);
+        placedCount = 0;
         applyMovement(p, -1.0f, -1.0f, false, false);
         setRotationTarget(p, baseYaw, 74.52f, 50L, now());
+    }
+
+    private static double lipAlong(EntityPlayerSP p, int tx, int tz) {
+        int standX = floor(p.posX), standZ = floor(p.posZ);
+        if (tx > 0) return (standX + 1) - p.posX;
+        if (tx < 0) return p.posX - standX;
+        if (tz > 0) return (standZ + 1) - p.posZ;
+        return p.posZ - standZ;
+    }
+
+    // Setup backs along the travel axis. Pick the first tick at which the
+    // player's box clears the supporting block so the jump fires while still
+    // grounded; the script's fixed tick 6 only fits a lip near 0.65.
+    private static int jumpTickForLip(double lip) {
+        double need = Math.max(0.05, lip) + 0.30 + 0.02;
+        double v = 0.0, dist = 0.0;
+        // beginAutomation already consumes movement tick 1 in the start tick,
+        // so setupTick 0 is movement tick 2.
+        for (int n = 1; n <= 12; n++) {
+            v = v * 0.546 + 0.1;
+            dist += v;
+            if (dist >= need) return Math.max(0, Math.min(10, n - 2));
+        }
+        return 6;
     }
 
     private static void stop() {
@@ -478,7 +466,6 @@ public final class BsTelly {
 
     private static void resetControllerState() {
         currentClientTick = Integer.MIN_VALUE;
-        placementEvaluationTick = Integer.MIN_VALUE;
         placedThisTick = false;
         lastSuccessfulPlaceTick = Integer.MIN_VALUE;
         clearCachedCandidate();
@@ -691,12 +678,12 @@ public final class BsTelly {
 
     private static boolean attemptPlacement(Minecraft mc, EntityPlayerSP p) {
         if (!useWindow || placedThisTick) return false;
-        if (p.isUsingItem() || !isUsableBlockStack(p.getHeldItem())) return false;
-        if (!isBlockBelowPlayerReplaceable(p)) return false;
+        if (p.isUsingItem() || !isUsableBlockStack(p.getHeldItem())) { logFail("no usable held block"); return false; }
+        if (!isBlockBelowPlayerReplaceable(p)) { logFail("block below player is solid"); return false; }
         float yaw = p.rotationYaw;
         float pitch = p.rotationPitch;
         Candidate c = resolveCandidate(mc, p, yaw, pitch);
-        if (c == null) { clearCachedCandidate(); return false; }
+        if (c == null) { logFail("no placement candidate yaw=" + String.format("%.1f", yaw) + " pitch=" + String.format("%.1f", pitch)); clearCachedCandidate(); return false; }
         if (Math.abs(c.pitch - p.rotationPitch) > 0.05f) {
             Legit.applyLook(p, p.rotationYaw, c.pitch);
             p.prevRotationYawHead += p.rotationYaw - p.rotationYawHead;
@@ -704,19 +691,19 @@ public final class BsTelly {
         }
         mc.entityRenderer.getMouseOver(1f);
         MovingObjectPosition hit = mc.objectMouseOver;
-        if (hit == null || hit.typeOfHit != MovingObjectPosition.MovingObjectType.BLOCK) return false;
-        if (!samePos(hit.getBlockPos().getX(), hit.getBlockPos().getY(), hit.getBlockPos().getZ(), c.support)) return false;
-        if (faceOf(hit.sideHit) != c.face) return false;
-        if (!isReplaceable(mc.theWorld, c.target[0], c.target[1], c.target[2])) return false;
-        if (!isSupportAvailable(mc.theWorld, c.support[0], c.support[1], c.support[2])) return false;
-        if (intersectsPlayer(p, c.target)) return false;
-        if (!UseClick.press(mc)) return false;
+        if (hit == null || hit.typeOfHit != MovingObjectPosition.MovingObjectType.BLOCK) { logFail("mouse-over miss"); return false; }
+        if (!samePos(hit.getBlockPos().getX(), hit.getBlockPos().getY(), hit.getBlockPos().getZ(), c.support)) { logFail("mouse-over support mismatch"); return false; }
+        if (faceOf(hit.sideHit) != c.face) { logFail("mouse-over face mismatch"); return false; }
+        if (!isReplaceable(mc.theWorld, c.target[0], c.target[1], c.target[2])) { logFail("target no longer air"); return false; }
+        if (!isSupportAvailable(mc.theWorld, c.support[0], c.support[1], c.support[2])) { logFail("support gone"); return false; }
+        if (intersectsPlayer(p, c.target)) { logFail("target intersects player"); return false; }
+        if (!UseClick.press(mc)) { logFail("UseClick: " + UseClick.lastBlocker()); return false; }
         lastPlacedPos = new int[]{c.target[0], c.target[1], c.target[2]};
         lastSupportPos = new int[]{c.support[0], c.support[1], c.support[2]};
         lastSupportFace = c.face;
         lastSuccessfulPlaceTick = currentClientTick;
-        if (!placedThisTick && lastSuccessfulPlaceTick != Integer.MIN_VALUE && (firstTellyPlacementPending || setupTick < 0))
-            log("placed " + c.target[0] + "," + c.target[1] + "," + c.target[2] + " support=" + c.support[0] + "," + c.support[1] + "," + c.support[2] + " face=" + c.face + " pitch=" + String.format("%.1f", c.pitch));
+        if (placedCount < 12) log("placed " + c.target[0] + "," + c.target[1] + "," + c.target[2] + " support=" + c.support[0] + "," + c.support[1] + "," + c.support[2] + " face=" + c.face + " pitch=" + String.format("%.1f", c.pitch));
+        placedCount++;
         placedThisTick = true;
         latestStraightPlacedPos = new int[]{c.target[0], c.target[1], c.target[2]};
         if (firstTellyPlacementPending && setupTick < 0) {
@@ -738,6 +725,14 @@ public final class BsTelly {
         cachedCandidateYaw = yaw;
         cachedCandidatePitch = pitch;
         return c;
+    }
+
+    private static void logFail(String reason) {
+        long t = now();
+        if (reason.equals(lastFailReason) && t - lastFailLogAt < 1000L) return;
+        lastFailLogAt = t;
+        lastFailReason = reason;
+        log("placement: " + reason);
     }
 
     private static void clearCachedCandidate() {
