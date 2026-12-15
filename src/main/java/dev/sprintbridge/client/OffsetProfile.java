@@ -35,8 +35,8 @@ final class OffsetProfile {
         GAIN_HEADING("4B final yaw", 0.25), GAIN_HEIGHT("4B final contact height", 0.018),
         CLUTCH_SIDE("Clutch aim across face", .14), CLUTCH_HEIGHT("Clutch hit height", .18),
         CLUTCH_SPREAD("Clutch aim spread", .035), CLUTCH_EASE("Clutch easing", .4),
-        HH_SIDE("HH aim across face", .14), HH_HEIGHT("HH hit height", .18),
-        HH_SPREAD("HH aim spread", .035), HH_EASE("HH easing", .4);
+        HH_SIDE("HH aim across face", .45), HH_HEIGHT("HH hit height", .50),
+        HH_SPREAD("HH aim spread", .465), HH_EASE("HH easing", .45);
 
         boolean finish() { return name().startsWith("CLUTCH_") || name().startsWith("HH_"); }
         boolean flat() {

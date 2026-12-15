@@ -555,7 +555,7 @@ final class ClutchFinish {
     }
 
     // Hit the far part of a side face to keep W aligned with the lane.
-    private double sideDepth() { return .81+(roofSide-.5)*.40; }
+    private double sideDepth() { return Math.min(.95,.81+(roofSide-.5)*.40); }
 
     private boolean planRoof(Projection at,int t,int d,int row) {
         face=d;
@@ -610,14 +610,18 @@ final class ClutchFinish {
 
     private void configure(OffsetProfile p) {
         double spread=.035+p.delta(OffsetProfile.Group.CLUTCH,CLUTCH_SPREAD);
-        double roofSpread=.035+p.delta(OffsetProfile.Group.HH,HH_SPREAD);
+        double roofSpread=Math.max(0,.035+p.delta(OffsetProfile.Group.HH,HH_SPREAD));
         faceSide=.50+p.delta(OffsetProfile.Group.CLUTCH,CLUTCH_SIDE)+noise(spread);
         faceHeight=.57+p.delta(OffsetProfile.Group.CLUTCH,CLUTCH_HEIGHT)+noise(spread);
-        roofSide=.50+p.delta(OffsetProfile.Group.HH,HH_SIDE)+noise(roofSpread);
-        roofHeight=.40+p.delta(OffsetProfile.Group.HH,HH_HEIGHT)+noise(roofSpread);
+        // HH sliders reach the face edges and the whole face as spread; keep
+        // the aim point inside the face so the ray still hits the right block.
+        roofSide=clamp(.50+p.delta(OffsetProfile.Group.HH,HH_SIDE)+noise(roofSpread),.05,.95);
+        roofHeight=clamp(.40+p.delta(OffsetProfile.Group.HH,HH_HEIGHT)+noise(roofSpread),.05,.95);
         ease=.55+p.delta(OffsetProfile.Group.CLUTCH,CLUTCH_EASE);
         roofEase=.55+p.delta(OffsetProfile.Group.HH,HH_EASE);
     }
+
+    private static double clamp(double v,double lo,double hi) { return v<lo ? lo : v>hi ? hi : v; }
 
     private static double noise(double spread) { return (ThreadLocalRandom.current().nextDouble()*2-1)*spread; }
 
