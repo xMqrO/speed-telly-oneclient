@@ -194,6 +194,7 @@ public final class BsTelly {
             return;
         }
         // Freeze guard: the game stopped ticking us for more than 300 ms.
+        if (mc.currentScreen != null) { stop("screen opened"); return; }
         if (lastTickAt != 0L && t - lastTickAt > 300L) { stop("tick freeze"); return; }
         lastTickAt = t;
         EntityPlayerSP p = mc.thePlayer;
@@ -417,7 +418,10 @@ public final class BsTelly {
         resetControllerState();
         suppressSneak(mc);
         placedCount = 0;
-        applyMovement(p, -1.0f, -1.0f, false, false);
+        // Turn to baseYaw first; setup movement begins next tick, otherwise the
+        // first S+D step would use the player's old facing and step off-lane.
+        keyForward = keyBack = keyJump = keySprint = false;
+        keyLeft = keyRight = false;
         setRotationTarget(p, baseYaw, 74.52f, 50L, now());
     }
 
@@ -435,12 +439,11 @@ public final class BsTelly {
     private static int jumpTickForLip(double lip) {
         double need = Math.max(0.05, lip) + 0.30 + 0.02;
         double v = 0.0, dist = 0.0;
-        // beginAutomation already consumes movement tick 1 in the start tick,
-        // so setupTick 0 is movement tick 2.
+        // The start tick only turns the camera; setupTick 0 is movement tick 1.
         for (int n = 1; n <= 12; n++) {
             v = v * 0.546 + 0.1;
             dist += v;
-            if (dist >= need) return Math.max(0, Math.min(10, n - 2));
+            if (dist >= need) return Math.max(0, Math.min(10, n - 1));
         }
         return 6;
     }
@@ -468,7 +471,8 @@ public final class BsTelly {
         lastTickAt = 0L;
         keyForward = keyBack = keyLeft = keyRight = keyJump = keySprint = false;
         resetControllerState();
-        if (Minecraft.getMinecraft().thePlayer != null) UseClick.release(Minecraft.getMinecraft());
+        Minecraft stopClient = Minecraft.getMinecraft();
+        if (stopClient != null && stopClient.thePlayer != null) UseClick.release(stopClient);
         playerRef = null;
         worldRef = null;
     }
@@ -618,8 +622,14 @@ public final class BsTelly {
         double progress = (double) (t - rotationStartedAt) / (double) rotationDuration;
         progress = clamp(progress, 0.0, 1.0);
         float desiredYaw = rotationStartYaw + (rotationTargetYaw - rotationStartYaw) * (float) progress;
-        float desiredPitch = rotationStartPitch + (rotationTargetPitch - rotationStartPitch) * (float) progress;
-        Legit.applyLook(p, desiredYaw, clamp(desiredPitch, -90f, 90f));
+        float desiredPitch = clamp(rotationStartPitch + (rotationTargetPitch - rotationStartPitch) * (float) progress, -90f, 90f);
+        // Legit.applyLook clamps one call to 90 yaw / 45 pitch; repeat for the
+        // same sample so a long setup snap (up to 180) still lands this call.
+        for (int i = 0; i < 4; i++) {
+            if (Math.abs(wrap(desiredYaw - p.rotationYaw)) < 0.02f
+                    && Math.abs(desiredPitch - p.rotationPitch) < 0.02f) break;
+            Legit.applyLook(p, desiredYaw, desiredPitch);
+        }
         p.prevRotationYawHead += p.rotationYaw - p.rotationYawHead;
         p.rotationYawHead = p.rotationYaw;
         scriptedRotationYaw = p.rotationYaw;
@@ -687,14 +697,15 @@ public final class BsTelly {
 
     private static boolean attemptPlacement(Minecraft mc, EntityPlayerSP p) {
         if (!useWindow || placedThisTick) return false;
-        if (p.isUsingItem() || !isUsableBlockStack(p.getHeldItem())) { logFail("no usable held block"); return false; }
-        if (!isBlockBelowPlayerReplaceable(p)) { logFail("block below player is solid"); return false; }
+        if (p.isUsingItem() || !isUsableBlockStack(p.getHeldItem())) return false;
+        if (!isBlockBelowPlayerReplaceable(p)) return false;
         float yaw = p.rotationYaw;
         float pitch = p.rotationPitch;
         Candidate c = resolveCandidate(mc, p, yaw, pitch);
         if (c == null) { logFail("no placement candidate yaw=" + String.format("%.1f", yaw) + " pitch=" + String.format("%.1f", pitch)); clearCachedCandidate(); return false; }
         if (Math.abs(c.pitch - p.rotationPitch) > 0.05f) {
-            Legit.applyLook(p, p.rotationYaw, c.pitch);
+            for (int i = 0; i < 3 && Math.abs(c.pitch - p.rotationPitch) > 0.05f; i++)
+                Legit.applyLook(p, p.rotationYaw, c.pitch);
             p.prevRotationYawHead += p.rotationYaw - p.rotationYawHead;
             p.rotationYawHead = p.rotationYaw;
         }
@@ -764,7 +775,8 @@ public final class BsTelly {
             c.face = face;
             c.hitVec = hv;
             c.target = target;
-            if (isTargetAvailable(mc, p, target) && isSupportAvailable(mc.theWorld, support[0], support[1], support[2])
+            if (isStrictOneBelow(p, target[1]) && isTargetAvailable(mc, p, target)
+                    && isSupportAvailable(mc.theWorld, support[0], support[1], support[2])
                     && isWithinReach(p, support)) return c;
         }
         List<int[]> targets = buildTargets(p, yaw);
@@ -973,12 +985,26 @@ public final class BsTelly {
         return new Vec3(s[0] + p, s[1] + 0.999, s[2] + q);
     }
 
+    private static final String[] REPLACEABLE_NAMES = {
+            "air", "water", "flowing_water", "lava", "flowing_lava", "fire", "tallgrass",
+            "deadbush", "snow_layer", "double_plant", "vine", "sapling", "yellow_flower",
+            "red_flower", "brown_mushroom", "red_mushroom", "wheat", "carrots", "potatoes",
+            "nether_wart", "reeds"
+    };
+
     private static boolean isReplaceable(World w, int x, int y, int z) {
         BlockPos pos = new BlockPos(x, y, z);
         IBlockState state = w.getBlockState(pos);
         Block b = state.getBlock();
         if (b.isReplaceable(w, pos)) return true;
-        Material m = state.getBlock().getMaterial();
+        String name = b.getUnlocalizedName();
+        if (name != null) {
+            name = name.toLowerCase();
+            if (name.startsWith("tile.")) name = name.substring(5);
+            name = name.replace("_", "");
+            for (String r : REPLACEABLE_NAMES) if (name.equals(r.replace("_", ""))) return true;
+        }
+        Material m = b.getMaterial();
         return m == Material.air || m == Material.water || m == Material.lava || m == Material.vine || m == Material.fire;
     }
 
