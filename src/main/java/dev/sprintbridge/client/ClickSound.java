@@ -7,7 +7,12 @@ import java.nio.file.Path;
 import java.util.concurrent.ThreadLocalRandom;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.audio.ISound;
+import net.minecraft.client.audio.SoundCategory;
+import net.minecraft.client.audio.SoundEventAccessor;
+import net.minecraft.client.audio.SoundEventAccessorComposite;
 import net.minecraft.client.audio.SoundHandler;
+import net.minecraft.client.audio.SoundPoolEntry;
+import net.minecraft.client.audio.SoundRegistry;
 import net.minecraft.util.ResourceLocation;
 import org.apache.logging.log4j.LogManager;
 
@@ -18,7 +23,7 @@ import org.apache.logging.log4j.LogManager;
  * vanilla sound handler: one sound for every click, no throttling, so a
  * 36-39 CPS drag chain still gets a sound per contact.
  */
-final class ClickSound {
+public final class ClickSound {
     private static final Path PREFERENCE = new java.io.File(Minecraft.getMinecraft().mcDataDir, "config")
             .toPath().resolve("speed-telly-click-sounds.txt");
     private static final String[] POOL = buildPool();
@@ -61,14 +66,41 @@ final class ClickSound {
         }
     }
 
+    /**
+     * Registers the "click" sound event in the vanilla sound registry. 1.8.9's
+     * SoundHandler only reads sounds.json from the domains its resource manager
+     * reports, and mod assets are not in that list, so the event is built here
+     * after every resource reload (called from the SoundHandler mixin).
+     */
+    public static void register(SoundRegistry registry) {
+        if (registry == null) return;
+        try {
+            ResourceLocation event = new ResourceLocation("sprintbridge", "click");
+            if (registry.getObject(event) != null) return;
+            SoundEventAccessorComposite composite = new SoundEventAccessorComposite(event, 1.0D, 1.0D, SoundCategory.PLAYERS);
+            java.lang.reflect.Constructor<SoundEventAccessor> ctor =
+                    SoundEventAccessor.class.getDeclaredConstructor(SoundPoolEntry.class, int.class);
+            ctor.setAccessible(true);
+            for (String name : POOL) {
+                ResourceLocation file = new ResourceLocation("sprintbridge", "sounds/" + name + ".ogg");
+                SoundPoolEntry entry = new SoundPoolEntry(file, 1.0D, 1.0D, false);
+                composite.addSoundToEventPool(ctor.newInstance(entry, 1));
+            }
+            registry.registerSound(composite);
+        } catch (ReflectiveOperationException | RuntimeException ex) {
+            LogManager.getLogger("SpeedTelly").warn("Could not register click sounds", ex);
+        }
+    }
+
     /** One sound per click. Drag-click chains call this for every contact. */
     static void play(Minecraft mc) {
         if (!enabled || mc == null) return;
         SoundHandler sounds = mc.getSoundHandler();
         if (sounds == null) return;
-        String name = POOL[ThreadLocalRandom.current().nextInt(POOL.length)];
+        // The ISound location is the sound event; the registered composite
+        // picks a random sample from the pool.
         float pitch = .94f + ThreadLocalRandom.current().nextFloat() * .12f;
-        sounds.playSound(new OneShot(new ResourceLocation("sprintbridge", name), 1f, pitch));
+        sounds.playSound(new OneShot(new ResourceLocation("sprintbridge", "click"), 1f, pitch));
     }
 
     /** A non-positioned one-shot so rapid clicks all play at full volume wherever the player is. */
