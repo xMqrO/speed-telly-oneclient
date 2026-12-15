@@ -177,7 +177,7 @@ public final class BsTelly {
             clearPrompt();
             return;
         }
-        if (running && (playerRef != mc.thePlayer || worldRef != mc.theWorld)) stop();
+        if (running && (playerRef != mc.thePlayer || worldRef != mc.theWorld)) stop("world/player changed");
         if (!mc.thePlayer.isEntityAlive()) {
             if (running) stop();
             clearPrompt();
@@ -189,14 +189,14 @@ public final class BsTelly {
             return;
         }
         // Freeze guard: the game stopped ticking us for more than 300 ms.
-        if (lastTickAt != 0L && t - lastTickAt > 300L) { stop(); return; }
+        if (lastTickAt != 0L && t - lastTickAt > 300L) { stop("tick freeze"); return; }
         lastTickAt = t;
         EntityPlayerSP p = mc.thePlayer;
 
-        if (p.fallDistance > 7.0f) { stop(); return; }
+        if (p.fallDistance > 7.0f) { stop("fallDistance"); return; }
         handleAutoSwap(mc, p);
-        if (!isUsableBlockStack(p.getHeldItem()) || p.isUsingItem()) { stop(); return; }
-        if (manualMovementHeld(mc)) { stop(); return; }
+        if (!isUsableBlockStack(p.getHeldItem()) || p.isUsingItem()) { stop("no usable block"); return; }
+        if (manualMovementHeld(mc)) { stop("manual movement"); return; }
 
         syncPlacementTick(p);
         suppressSneak(mc);
@@ -253,10 +253,10 @@ public final class BsTelly {
         boolean suppress = activatePromptAt != 0L && t - activatePromptAt >= 850L;
         setActivationHold(ready && mouseDown);
 
-        boolean lookingDown = p.rotationPitch >= ACTIVATION_PITCH;
-        boolean atEdge = lookingDown && isLookingAtEdge(mc, p);
-        if (p.isSneaking() && atEdge) {
-            if (activatePromptAt == 0L) activatePromptAt = t;
+        boolean edge = isAtBridgeEdge(mc, p);
+        if (edge && !p.isSneaking() && activatePromptAt == 0L) edgeHint();
+        if (p.isSneaking() && edge) {
+            if (activatePromptAt == 0L) { activatePromptAt = t; log("armed at edge"); }
             promptBrokeAt = 0L;
             if (suppress) suppressPhysicalUse(mc);
             updatePromptText("Activate?");
@@ -267,7 +267,7 @@ public final class BsTelly {
         if (promptBrokeAt == 0L) promptBrokeAt = t;
         suppressPhysicalUse(mc);
         updatePromptText("Activate?");
-        if (!p.isSneaking() && mouseDown && isActivationYawAligned(p.rotationYaw)) {
+        if (!p.isSneaking() && mouseDown && isUsableBlockStack(p.getHeldItem())) {
             activatePromptAt = 0L;
             promptBrokeAt = 0L;
             setActivationHold(false);
@@ -278,8 +278,65 @@ public final class BsTelly {
         if (t - promptBrokeAt > 300L) clearPrompt();
     }
 
+    private static long lastHintAt;
+
+    private static void edgeHint() {
+        long t = now();
+        if (t - lastHintAt < 1500L) return;
+        lastHintAt = t;
+        updatePromptText("Sneak to arm");
+    }
+
+    private static final org.apache.logging.log4j.Logger LOG =
+            org.apache.logging.log4j.LogManager.getLogger("SpeedTelly");
+
+    private static void log(String message) {
+        LOG.info("BS telly: {}", message);
+    }
+
+    /**
+     * Arm point: holding a block, standing on solid ground at the lip of a
+     * drop in the direction you face, looking steeply down. The script's old
+     * side-face raycast and exact diagonal yaw were stance-specific; the
+     * travel axis is taken from the facing and the yaw is snapped to the
+     * matching curve diagonal at start.
+     */
+    private static boolean isAtBridgeEdge(Minecraft mc, EntityPlayerSP p) {
+        if (!isUsableBlockStack(p.getHeldItem())) return false;
+        if (p.rotationPitch < ACTIVATION_PITCH) return false;
+        if (!p.onGround) return false;
+        int standX = floor(p.posX), standZ = floor(p.posZ);
+        int floorY = floor(p.posY) - 1;
+        if (isReplaceable(mc.theWorld, standX, floorY, standZ)) return false;
+        int[] travel = travelFromFacing(p.rotationYaw);
+        int aheadX = standX + travel[0], aheadZ = standZ + travel[1];
+        if (!isReplaceable(mc.theWorld, aheadX, floorY, aheadZ)) return false;
+        if (!isReplaceable(mc.theWorld, aheadX, floorY + 1, aheadZ)) return false;
+        double lip;
+        if (travel[0] > 0) lip = (standX + 1) - p.posX;
+        else if (travel[0] < 0) lip = p.posX - standX;
+        else if (travel[1] > 0) lip = (standZ + 1) - p.posZ;
+        else lip = p.posZ - standZ;
+        return lip <= 0.65;
+    }
+
+    private static int[] travelFromFacing(float yaw) {
+        double r = Math.toRadians(yaw);
+        double fx = -Math.sin(r), fz = Math.cos(r);
+        if (Math.abs(fx) >= Math.abs(fz)) return new int[]{fx >= 0.0 ? 1 : -1, 0};
+        return new int[]{0, fz >= 0.0 ? 1 : -1};
+    }
+
+    private static float diagonalForTravel(int tx, int tz) {
+        if (tx > 0) return 135f;
+        if (tx < 0) return 315f;
+        if (tz > 0) return 225f;
+        return 45f;
+    }
+
     private static void setActivationHold(boolean hold) {
-        if (hold) { activationMovementHeld = true; return; }
+        // Staying sneaked at the lip already pins the player; the script's
+        // back+right hold would walk away from the edge at this yaw.
         activationMovementHeld = false;
     }
 
@@ -362,11 +419,13 @@ public final class BsTelly {
     }
 
     private static void beginAutomation(Minecraft mc, EntityPlayerSP p) {
-        if (!isUsableBlockStack(p.getHeldItem()) || !isActivationYawAligned(p.rotationYaw)) return;
-        baseYaw = p.rotationYaw;
-        int[] travel = travelDirectionFromYaw(baseYaw);
+        if (!isUsableBlockStack(p.getHeldItem())) return;
+        int[] travel = travelFromFacing(p.rotationYaw);
         travelX = travel[0];
         travelZ = travel[1];
+        baseYaw = diagonalForTravel(travelX, travelZ);
+        log("start yaw=" + p.rotationYaw + " travel=(" + travelX + "," + travelZ + ") baseYaw=" + baseYaw
+                + " pos=" + String.format("%.2f,%.2f,%.2f", p.posX, p.posY, p.posZ));
         antiSwayLane = travelX != 0 ? p.posZ : p.posX;
         antiSwayYawOffset = 0f;
         antiSwayTapUsed = false;
@@ -390,6 +449,11 @@ public final class BsTelly {
     }
 
     private static void stop() {
+        stop(null);
+    }
+
+    private static void stop(String reason) {
+        if (running && reason != null) log("stop: " + reason);
         running = false;
         setupTick = 0;
         cyclePhase = 19;
@@ -651,6 +715,8 @@ public final class BsTelly {
         lastSupportPos = new int[]{c.support[0], c.support[1], c.support[2]};
         lastSupportFace = c.face;
         lastSuccessfulPlaceTick = currentClientTick;
+        if (!placedThisTick && lastSuccessfulPlaceTick != Integer.MIN_VALUE && (firstTellyPlacementPending || setupTick < 0))
+            log("placed " + c.target[0] + "," + c.target[1] + "," + c.target[2] + " support=" + c.support[0] + "," + c.support[1] + "," + c.support[2] + " face=" + c.face + " pitch=" + String.format("%.1f", c.pitch));
         placedThisTick = true;
         latestStraightPlacedPos = new int[]{c.target[0], c.target[1], c.target[2]};
         if (firstTellyPlacementPending && setupTick < 0) {
