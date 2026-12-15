@@ -31,6 +31,8 @@ final class ClutchFinish {
     private int liftTick, liftLead;
     private double liftVelocity;
     private boolean heldThrough, committed, jumping, aiming, prepared, clicked;
+    /** Gap too long for the far lip to be in reach: chain the floor forward from the ledge behind. */
+    private boolean nearClutch;
     private int life, face, floor, remaining, searchTicks, lane, fx, fz, overheadCount;
     private int target, targetSide, targetY, step, sideStep;
     private static final double LANE_SLOPE=Math.tan(Math.toRadians(2.0));
@@ -66,6 +68,7 @@ final class ClutchFinish {
         stepLift=null;
         liftVelocity=0;
         lowerFloorPair=false;
+        nearClutch=false;
         lowerDouble = heldThrough = committed = aiming = prepared = clicked = jumping = false;
     }
 
@@ -164,15 +167,19 @@ final class ClutchFinish {
         }
 
         if (phase == Phase.CLUTCH) {
+            // Near mode chains forward from the ledge behind the gap (step +1);
+            // the normal mode places from the far lip back toward the player.
+            int dir = nearClutch ? 1 : -1;
+            double pass = nearClutch ? face+1-.02 : face-.02;
             // The initial rising ticks can be below a reachable +1 platform.
             // The plan already checked the apex. Abort only if we missed it.
             if (ground || !v.canBuild() || (foot < floor-.01 && vy<=0) || anchorFace(face,floor-1,lane)==Face.NONE
-                    || !free(face-1,floor-1,lane) || along >= face-.02) {
+                    || !free(face+dir,floor-1,lane) || along >= pass) {
                 reset();
                 return false;
             }
             if (stroke==null && !floorStroke()) { reset(); return false; }
-            aimContact(face,lane,floor-1,-1,0);
+            aimContact(face,lane,floor-1,dir,0);
             return true;
         }
         if (phase==Phase.STEP) {
@@ -334,6 +341,9 @@ final class ClutchFinish {
                                     face=lip; lane=row; floor=level-1; remaining=2; lowerDouble=lowerFloorPair=true;
                                     return true;
                                 }
+                                // A far lip three or more blocks out is beyond reach by the time
+                                // the player is over the gap; take the near chain below instead.
+                                if (n>=3) break;
                                 if (n>available || !reachable(tick,ground,sprint,lip,level,row,n,initialVertical)) break;
                                 face = lip;
                                 floor = level;
@@ -346,6 +356,23 @@ final class ClutchFinish {
                                 return true;
                             }
                             if (!free(lip,level-1,row) || !passage(lip,level,row)) break;
+                        }
+                        // Long gap: chain the floor forward from the ledge behind it.
+                        // Every placed block anchors the next one, so the far lip never
+                        // has to be in reach; up to four blocks. The player lands on the
+                        // last one, at the landing cell, and the rest of the gap stays open.
+                        if (available>=1) {
+                            int base=-1;
+                            for (int i=contact-1; i>=contact-4; --i) {
+                                if (floorAnchor(i,level,row) && passage(i,level,row)) { base=i; break; }
+                                if (!free(i,level-1,row) || !passage(i,level,row)) break;
+                            }
+                            int count=contact-base;
+                            if (base>=0 && count>=1 && count<=4 && count<=available) {
+                                face=base; floor=level; lane=row; remaining=count; nearClutch=true;
+                                lowerDouble=lowerFloorPair=false;
+                                return true;
+                            }
                         }
                     }
                     if (full((int)Math.floor(d),level-1,row)) return false;
@@ -432,16 +459,20 @@ final class ClutchFinish {
      * from predicted eye positions. Actual rays may veto clicks, never steer. */
     private boolean floorStroke() {
         Projection at=new Projection();
+        int dir = nearClutch ? 1 : -1;
         for (int t=0;t<=21 && !at.onGround;++t,at.advance()) {
-            double forward=face-at.d;
+            // Near mode aims at the front face of the anchor (its far side).
+            double forward=(nearClutch ? face+1 : face)-at.d;
             double inset=anchorFace(face,floor-1,lane)==Face.BOTTOM ? .55 : .10;
             double height=at.y+eye-foot-(floor-inset);
             if (forward<=.02) return false;
             if (forward*forward+height*height>4.45*4.45) continue;
             beginStroke(t,ease);
             for (int i=0;i<remaining;++i,at.advance()) {
-                if (at.onGround || face-i-at.d<=.02) return false;
-                addContact(t+i+1,at,face-i,lane,floor-1,-1,0,faceSide,faceHeight);
+                int anchor = face + dir*i;
+                double front = nearClutch ? anchor+1 : anchor;
+                if (at.onGround || front-at.d<=.02) return false;
+                addContact(t+i+1,at,anchor,lane,floor-1,dir,0,faceSide,faceHeight);
             }
             return true;
         }
