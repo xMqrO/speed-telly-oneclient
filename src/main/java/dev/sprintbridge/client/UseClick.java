@@ -2,7 +2,6 @@ package dev.sprintbridge.client;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
-import com.sun.jna.platform.win32.User32;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.settings.KeyBinding;
 import org.lwjgl.LWJGLUtil;
@@ -85,7 +84,7 @@ final class UseClick {
             } catch (ReflectiveOperationException | SecurityException ex) { h=null; m=null; }
             display=d; hwnd=h; message=m;
         }
-        static boolean physicallyDown() { return User32.INSTANCE.GetAsyncKeyState(2)<0; }
+        static boolean physicallyDown() { return WindowKeys.asyncKeyState(2) < 0; }
         static boolean send(boolean down) {
             if (hwnd==null || message==null || !Display.isCreated()) return false;
             try {

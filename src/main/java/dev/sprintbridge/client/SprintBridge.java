@@ -14,7 +14,6 @@ import dev.sprintbridge.core.AimRandom;
 import static dev.sprintbridge.client.Legacy.*;
 
 
-import com.sun.jna.platform.win32.User32;
 import org.lwjgl.input.Keyboard;
 
 import java.awt.Robot;
@@ -958,10 +957,11 @@ public final class SprintBridge {
     }
 
     private static void toggleCapsLock() {
-        if (robot != null) {
+        if (robot == null) return;
+        try {
             robot.keyPress(KeyEvent.VK_CAPS_LOCK);
             robot.keyRelease(KeyEvent.VK_CAPS_LOCK);
-        }
+        } catch (Throwable unavailable) {}
     }
 
     private static void beforePick(Minecraft client) {
@@ -984,7 +984,7 @@ public final class SprintBridge {
             if (justPressed) {
                 // Suppress Caps Lock while bridging so you don't type in all-caps
                 // in chat when you release the key.
-                short state = User32.INSTANCE.GetAsyncKeyState(0x14); // VK_CAPITAL toggle state
+                short state = WindowKeys.asyncKeyState(0x14); // VK_CAPITAL toggle state
                 boolean isOn = (state & 0x0001) != 0;
                 if (isOn) {
                     capsLockWasOn = true; // was ON, OS just toggled to OFF

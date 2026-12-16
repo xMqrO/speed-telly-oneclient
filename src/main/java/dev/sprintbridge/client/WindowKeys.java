@@ -64,17 +64,26 @@ final class WindowKeys {
         return code > 0 && code < virtualKeys.length ? virtualKeys[code] : 0;
     }
 
+    /**
+     * JNA's native library can fail to initialise on some launchers/JVMs
+     * (User32.<clinit> throws NoClassDefFoundError). Every call goes through
+     * this guard so a broken JNA only loses async key state, never the game.
+     */
+    static short asyncKeyState(int virtualKey) {
+        try {
+            return User32.INSTANCE.GetAsyncKeyState(virtualKey);
+        } catch (Throwable unavailable) {
+            return 0;
+        }
+    }
+
     static boolean hardwareDown(int code) {
         if (!available()) {
             return code > 0 && code < Keyboard.KEYBOARD_SIZE && Keyboard.isCreated() && Keyboard.isKeyDown(code);
         }
         int key = virtualKey(code);
         if (key == 0) return false;
-        try {
-            return User32.INSTANCE.GetAsyncKeyState(key) < 0;
-        } catch (Throwable unavailable) {
-            return false;
-        }
+        return asyncKeyState(key) < 0;
     }
 
     /** Returns false when the active window backend cannot accept synthetic key messages. */
