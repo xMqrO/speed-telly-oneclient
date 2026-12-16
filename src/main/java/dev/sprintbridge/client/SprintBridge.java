@@ -376,7 +376,7 @@ public final class SprintBridge {
         beforePick(client);
         if (held() && flatJump && CYCLE.backward()) {
             if (!wasPlacing && flatLine == null) {
-                if (queueNextTickSelected() && openingLedge == null) clicks.start(tickSample + STEP + Math.round(STEP * offset(FLAT_CLICK)), 1);
+                if (queueNextTickSelected() && openingLedge == null) clicks.start(tickSample + STEP + Math.round(STEP * offset(FLAT_CLICK)));
                 else clicks.start(sample);
             }
             inputReady = true;
@@ -1773,7 +1773,7 @@ public final class SprintBridge {
         sweep.clear();
         long move = beforePhysics ? tickSample : tickSample + STEP;
         // Plan the first contact and the stroke against the same descent.
-        clicks.start(move + Math.round(STEP * offset(FLAT_CLICK)), 1);
+        clicks.start(move + Math.round(STEP * offset(FLAT_CLICK)));
         float destination = openingHeading(placementYaw + sideBias);
         float end = near(runner.rotationYaw, destination);
         if (segmentGroup == Group.FIVE) {
@@ -1784,7 +1784,7 @@ public final class SprintBridge {
             if (flatLine == null) {
                 segmentGroup = Group.FLAT;
                 if (FlatBridge.ticksToFloor(runner, takeoff.getY()+1) > 5) return;
-                clicks.start(move + Math.round(STEP * offset(FLAT_CLICK)), 1);
+                clicks.start(move + Math.round(STEP * offset(FLAT_CLICK)));
             }
         }
         if (flatLine == null)
