@@ -109,6 +109,8 @@ public final class SprintBridge {
     private static final TurnPath sweep = new TurnPath();
     private static final TurnKeys turnKeys = new TurnKeys();
     private static final ClickCadence clicks = new ClickCadence();
+    private static final ClickCadence dragClicks = new ClickCadence();
+    private static boolean dragClicksActive;
     private static long tickSample, sample;
     private static final double FOUR_BLOCK_THRESHOLD = .500;
     private static boolean fourBlockSpeed, fourBlockQueued, fourBlockKeyDown, fourBlockFromTap;
@@ -261,7 +263,27 @@ public final class SprintBridge {
             return;
         }
         if (!held()) return;
-        advance(tickSample + Math.min(STEP - 1, (int) (partialTicks * STEP)));
+        long now = tickSample + Math.min(STEP - 1, (int) (partialTicks * STEP));
+        advance(now);
+        advanceDragClicks(client, now);
+    }
+
+    /** Drag-click stream: sounds and OneConfig clicks at an exact 25..30 cps cadence while bridging. */
+    private static void advanceDragClicks(Minecraft client, long now) {
+        if (!held() || !CYCLE.moving()) {
+            dragClicksActive = false;
+            return;
+        }
+        if (!dragClicksActive || now > dragClicks.nextContact() + 4L * STEP) {
+            dragClicks.start(now);
+            dragClicksActive = true;
+        }
+        while (dragClicks.nextContact() <= now && held() && CYCLE.moving()) {
+            dragClicks.consume();
+            ClickSound.play(client);
+            InputEvents.postUse(client, true);
+            InputEvents.postUse(client, false);
+        }
     }
 
     private static void advance(long now) {
@@ -392,7 +414,10 @@ public final class SprintBridge {
         }
         client.entityRenderer.getMouseOver(1);
         if (!beforeInput(client)) return;
-        if (!UseClick.press(client)) {
+        UseClick.setSilent(true);
+        boolean pressed = UseClick.press(client);
+        UseClick.setSilent(false);
+        if (!pressed) {
             candidate = null;
             noteOpeningIssue(UseClick.lastBlocker());
         }
@@ -426,7 +451,10 @@ public final class SprintBridge {
             return;
         }
         if (!beforeInput(client)) return;
-        if (!UseClick.press(client)) candidate = null;
+        UseClick.setSilent(true);
+        boolean pressed = UseClick.press(client);
+        UseClick.setSilent(false);
+        if (!pressed) candidate = null;
     }
 
     public static void finishUse(Minecraft client) {
@@ -915,6 +943,7 @@ public final class SprintBridge {
         counterNext = false;
         headingBias = 0;
         clicks.start(sample);
+        dragClicksActive = false;
         placed.clear();
         Legit.reroll();
         takeoff = candidate = null;
