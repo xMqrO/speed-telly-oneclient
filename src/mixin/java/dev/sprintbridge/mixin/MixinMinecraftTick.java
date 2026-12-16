@@ -1,6 +1,5 @@
 package dev.sprintbridge.mixin;
 
-import dev.sprintbridge.client.BsTelly;
 import dev.sprintbridge.client.MenuButton;
 import dev.sprintbridge.client.MovementKeys;
 import dev.sprintbridge.client.SpeedTellyFabric;
@@ -21,11 +20,8 @@ public abstract class MixinMinecraftTick {
     private void sprintbridge$tickStart(CallbackInfo ci) {
         Minecraft mc = (Minecraft)(Object)this;
         SpeedTellyFabric.ensureReady();
-        BsTelly.tick(mc);
-        if (!BsTelly.running()) {
-                    SprintBridge.tickLook();
-                    SprintBridge.queueUse(mc);
-        }
+        SprintBridge.tickLook();
+        SprintBridge.queueUse(mc);
         MovementKeys.update(mc);
         creditsKey(mc);
     }

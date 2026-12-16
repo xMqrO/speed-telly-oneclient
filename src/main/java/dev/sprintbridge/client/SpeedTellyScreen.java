@@ -13,15 +13,16 @@ import org.lwjgl.input.Keyboard;
 
 final class SpeedTellyScreen extends GuiScreen {
     private static final ResourceLocation CIRCLE = new ResourceLocation("sprintbridge", "textures/gui/circle.png");
-    private static final int MAIN = 0, PRESETS = 1, CONFIGS = 2, LEGIT = 3, HELP = 4, CREDITS = 5, NOTICE = 6;
-    private static final String[] TABS = {"Main", "Presets", "Configs", "Legit", "Help", "Credits"};
+    private static final int MAIN = 0, PRESETS = 1, CONFIGS = 2, LEGIT = 3, HELP = 4, CREDITS = 5, SOUNDS = 6, NOTICE = 7;
+    private static final String[] TABS = {"Main", "Presets", "Configs", "Legit", "Help", "Credits", "Sounds"};
     private static final String[] TAB_TIPS = {
             "Last run info and the main toggles.",
             "Quick presets kept together in one file.",
             "Named config files stored in this instance.",
             "Human input, mouse-safe aim and click timing.",
             "Step-by-step instructions.",
-            "Authors and license info."
+            "Authors and license info.",
+            "Click sound packs: pick, test and reload folders of .ogg files."
     };
     private static final String PRESET_FILE = "config/speed-telly-presets.json";
 
@@ -50,7 +51,7 @@ final class SpeedTellyScreen extends GuiScreen {
         deleteArmed = null;
         if (page != NOTICE) {
             int gap = 3;
-            int tabWidth = (wide - 4 - 5 * gap) / 6;
+            int tabWidth = (wide - 4 - (TABS.length - 1) * gap) / TABS.length;
             for (int i = 0; i < TABS.length; i++) {
                 String label = page == i ? "[" + TABS[i] + "]" : TABS[i];
                 label = fontRendererObj.trimStringToWidth(label, tabWidth - 6);
@@ -64,8 +65,6 @@ final class SpeedTellyScreen extends GuiScreen {
             button(3, half + 4, 98, half, "");
             button(4, 0, 158, half, "");
             button(5, half + 4, 158, half, "");
-            button(6, 0, 120, half - 48, "");
-            button(7, half - 44, 120, half - 48, "");
             field = new GuiTextField(0, fontRendererObj, left + wide - 48, top + 120, 44, 16);
             field.setMaxStringLength(3);
             field.setText(Integer.toString(SprintBridge.settings().turnWhilePlacing()));
@@ -101,6 +100,12 @@ final class SpeedTellyScreen extends GuiScreen {
             button(42, 0, 86, wide, "");
             button(43, 0, 110, wide, "Reset to defaults");
             button(44, 0, 134, wide, "");
+        } else if (page == SOUNDS) {
+            button(50, 0, 66, half, "Previous pack");
+            button(51, half + 4, 66, half, "Next pack");
+            button(52, 0, 94, half, "Test sound");
+            button(53, half + 4, 94, half, "Reload packs");
+            button(54, 0, 122, wide, "");
         }
         buttonList.add(new GuiButton(90, left, top + 184, wide, 20, "Done"));
     }
@@ -174,13 +179,6 @@ final class SpeedTellyScreen extends GuiScreen {
                 SprintBridge.toggleRelaxedPace();
                 ok("Speed pace: " + (SprintBridge.relaxedPace() ? "relaxed (one tick later)" : "normal"));
                 return;
-            case 6:
-                SprintBridge.toggleNormalTelly();
-                ok("BS legit telly: " + (SprintBridge.normalTelly() ? "ON - hold blocks at the edge facing the gap, press the hold key" : "OFF"));
-                return;
-            case 7:
-                ok("To start: hold blocks, stand at the edge facing the gap, press/hold the hold key. Or sneak looking down at the edge, wait for Activate?, hold RMB and release sneak.");
-                return;
             case 1: mc.displayGuiScreen(new OffsetScreen(this)); return;
             case 2:
                 SprintBridge.toggleBlockStacks();
@@ -196,6 +194,23 @@ final class SpeedTellyScreen extends GuiScreen {
         if (page == PRESETS) actionPresets(button.id);
         else if (page == CONFIGS) actionConfigs(button.id);
         else if (page == LEGIT) actionLegit(button.id);
+        else if (page == SOUNDS) actionSounds(button.id);
+    }
+
+    private void actionSounds(int id) {
+        if (id == 50 || id == 51) {
+            ClickSound.cyclePack(id == 50 ? -1 : 1);
+            ok("Sound pack: " + ClickSound.packName() + " (" + ClickSound.packSoundCount() + " sounds)");
+        } else if (id == 52) {
+            ClickSound.test(mc);
+            ok("Played a sound from " + ClickSound.packName());
+        } else if (id == 53) {
+            ClickSound.reloadPacks();
+            ok("Reloaded packs: " + ClickSound.packCount() + " available");
+        } else if (id == 54) {
+            ClickSound.setEnabled(!ClickSound.enabled());
+            ok("Click sounds: " + (ClickSound.enabled() ? "on" : "off"));
+        }
     }
 
     private void actionLegit(int id) {
@@ -386,8 +401,6 @@ final class SpeedTellyScreen extends GuiScreen {
             relabel(3, SprintBridge.missQueued() ? "Miss queued (next jump)" : "Queue miss (next jump)");
             relabel(4, "First jump: " + (SprintBridge.firstTelly() ? "TELLY" : "4B FLAT"));
             relabel(5, "Speed pace: " + (SprintBridge.relaxedPace() ? "RELAXED" : "NORMAL"));
-            relabel(6, "BS legit telly: " + (SprintBridge.normalTelly() ? "ON" : "OFF"));
-            relabel(7, "How to start");
             drawCenteredString(fontRendererObj, "Last speed: " + SprintBridge.lastSpeed(), width / 2, top + 48, 0xeeeeee);
             drawCenteredString(fontRendererObj, clip("Last opener: " + SprintBridge.lastOpener()), width / 2, top + 60, 0xeeeeee);
             drawString(fontRendererObj, "Turn", left + wide - 92, top + 124, 0xffffff);
@@ -413,6 +426,15 @@ final class SpeedTellyScreen extends GuiScreen {
             drawCenteredString(fontRendererObj, "Human input", width / 2, top + 28, 0xffffff);
             drawCenteredString(fontRendererObj, Legit.sensitivityLine(), width / 2, top + 42, 0xffff55);
             drawCenteredString(fontRendererObj, clip("Saved in config/speed-telly-legit.txt"), width / 2, top + 160, 0x999999);
+            drawCenteredString(fontRendererObj, status, width / 2, top + 172, statusError ? 0xff7777 : 0xcccccc);
+        } else if (page == SOUNDS) {
+            relabel(54, "Click sounds: " + (ClickSound.enabled() ? "ON" : "OFF"));
+            drawCenteredString(fontRendererObj, "Sound pack", width / 2, top + 28, 0xffffff);
+            drawCenteredString(fontRendererObj, clip(ClickSound.packName()), width / 2, top + 42, 0xffff55);
+            drawCenteredString(fontRendererObj, ClickSound.packSoundCount() + " sounds  ("
+                    + (ClickSound.packIndex() + 1) + "/" + Math.max(1, ClickSound.packCount()) + ")", width / 2, top + 54, 0xeeeeee);
+            drawCenteredString(fontRendererObj, clip("Own packs: config/speed-telly-sounds/<pack>/*.ogg"), width / 2, top + 150, 0x999999);
+            drawCenteredString(fontRendererObj, clip("Also reads config/creamykeys_keyboards/<pack>/*.ogg"), width / 2, top + 160, 0x999999);
             drawCenteredString(fontRendererObj, status, width / 2, top + 172, statusError ? 0xff7777 : 0xcccccc);
         } else if (page == HELP) {
             drawString(fontRendererObj, "How it works", left + 8, top + 32, 0xffff55);
@@ -487,8 +509,6 @@ final class SpeedTellyScreen extends GuiScreen {
                 case 3: return "Make the next jump miss on purpose, to practice recovery.";
                 case 4: return "Start the run with a normal speed telly instead of the 4B flat. Click to switch back.";
                 case 5: return "Relaxed stretches the entry sweep from three ticks to six, so the mouse turns half as fast and the clicks spread through the flight. Click for the original sweep.";
-                case 6: return "BS legit telly (BSLegitTelly). When ON, the hold key starts BS legit telly (stand at the edge facing the gap holding blocks) instead of the regular speed telly. Sneak + look down + hold RMB + release sneak also works. Click to toggle.";
-                case 7: return "How to start BS legit telly: hold blocks, stand at the edge facing the gap, press/hold the hold key. Alternative: sneak looking steeply down at the edge, wait for Activate?, hold RMB 1s, release sneak. Release any movement key or the hold key to stop.";
                 default: return null;
             }
         }
@@ -518,7 +538,17 @@ final class SpeedTellyScreen extends GuiScreen {
                 case 40: return "Rounds every turn to whole mouse counts at your sensitivity. A rotation off that grid cannot come from a mouse.";
                 case 42: return "Human holds the use button 28-70 ms. Fast restores the original 12 ms pulse.";
                 case 43: return "Mouse-safe aim on, human click hold.";
-                case 44: return "Plays a CreamyKeys click sound for every right click the mod places (each block placement, drag-click chain, clutch and HH click).";
+                case 44: return "Plays a click sound for every right click the mod places (each block placement, drag-click chain, clutch and HH click).";
+                default: return null;
+            }
+        }
+        if (page == SOUNDS) {
+            switch (id) {
+                case 50: return "Previous sound pack.";
+                case 51: return "Next sound pack. Packs are folders of .ogg files under config/speed-telly-sounds/ (or config/creamykeys_keyboards/).";
+                case 52: return "Plays one random sound from the selected pack so you can hear it.";
+                case 53: return "Rescan the pack folders after adding or removing sounds.";
+                case 54: return "Turn click sounds on or off.";
                 default: return null;
             }
         }

@@ -65,13 +65,9 @@ public final class SprintBridge {
     private static final Path PLACEMENT_TURN_PREFERENCE = new java.io.File(Minecraft.getMinecraft().mcDataDir,"config").toPath().resolve("speed-telly-placement-turn.txt");
     private static final Path FIRST_JUMP_PREFERENCE = new java.io.File(Minecraft.getMinecraft().mcDataDir,"config").toPath().resolve("speed-telly-first-jump.txt");
     private static final Path PACE_PREFERENCE = new java.io.File(Minecraft.getMinecraft().mcDataDir,"config").toPath().resolve("speed-telly-pace.txt");
-    private static final Path NORMAL_TELLY_PREFERENCE = new java.io.File(Minecraft.getMinecraft().mcDataDir,"config").toPath().resolve("speed-telly-normal-telly.txt");
-    private static final Path NORMAL_TELLY_SPEED_PREFERENCE = new java.io.File(Minecraft.getMinecraft().mcDataDir,"config").toPath().resolve("speed-telly-normal-telly-speed.txt");
-    private static boolean firstTelly = true, relaxedPace = true, normalTelly;
-    // Normal telly: entry sweep takes N ticks instead of 3, so the camera turns
-    // slowly and the clicks spread through the flight. Really slow compared to speed telly.
+    private static boolean firstTelly = true, relaxedPace = true;
+       // slowly and the clicks spread through the flight. Really slow compared to speed telly.
     // Configurable: 3 (speed telly speed) -> 6 (relaxed) -> 8 (default) -> 12 (really slow).
-    private static int normalTellyEntryTicks = 8;
     // Caps Lock suppression: while holding the bridge trigger (Caps Lock),
     // the Caps Lock state is suppressed so you don't type in all-caps in chat.
     // Restored to its original state when you release the key.
@@ -232,7 +228,6 @@ public final class SprintBridge {
 
     public static void tickLook() {
         Minecraft tickClient = Minecraft.getMinecraft();
-        if (BsTelly.running()) { ++clientTick; return; }
         if (tickClient == null || tickClient.thePlayer == null || tickClient.theWorld == null) return;
         ++clientTick;
         if (finishValid(Minecraft.getMinecraft())) FINISH.render(1);
@@ -256,13 +251,12 @@ public final class SprintBridge {
     }
 
     public static boolean controlsLook() {
-        return BsTelly.controllingLook() || FINISH.looking() || held() && (sweep.active() || CYCLE.backward() || pitchArc.active() && (opener || openingLedge != null));
+        return FINISH.looking() || held() && (sweep.active() || CYCLE.backward() || pitchArc.active() && (opener || openingLedge != null));
     }
 
     public static void frameLook(Minecraft client, float partialTicks) {
         if (client == null || client.thePlayer == null || client.theWorld == null) return;
         UseClick.update(client);
-        if (BsTelly.running()) { BsTelly.frame(client, partialTicks); return; }
         if (finishValid(client)) {
             FINISH.render(partialTicks);
             return;
@@ -412,7 +406,6 @@ public final class SprintBridge {
 
     public static void queueUse(Minecraft client) {
         if (client == null || client.thePlayer == null || client.theWorld == null) return;
-        if (BsTelly.running()) return;
         UseClick.release(client);
         if (finishValid(client)) {
             if (lastUseTick != clientTick) FINISH.click(clutchHH.isKeyDown());
@@ -456,8 +449,6 @@ public final class SprintBridge {
 
     static boolean desiredMovementKey(KeyBinding key, boolean physical) {
         Minecraft client = Minecraft.getMinecraft();
-        Boolean bs = BsTelly.desiredKey(client, key, physical);
-        if (bs != null) return bs;
         if (client != null && FINISH.pending() && key == client.gameSettings.keyBindJump) {
             // Manual Space is independent of the finish pulse, including handoff.
             if (physical) return true;
@@ -680,11 +671,6 @@ public final class SprintBridge {
         placeRight = readPreference(TURN_PREFERENCE, "right");
         firstTelly = !"flat".equals(readPreferenceValue(FIRST_JUMP_PREFERENCE));
         relaxedPace = !"normal".equals(readPreferenceValue(PACE_PREFERENCE));
-        normalTelly = "on".equals(readPreferenceValue(NORMAL_TELLY_PREFERENCE));
-        try {
-            String savedSpeed = readPreferenceValue(NORMAL_TELLY_SPEED_PREFERENCE);
-            if (!savedSpeed.isEmpty()) normalTellyEntryTicks = Integer.parseInt(savedSpeed);
-        } catch (NumberFormatException ignored) {}
         if (Files.exists(OFFSET_FILE)) {
             try { offsets = OffsetProfile.readActive(OFFSET_FILE); }
             catch (IOException ex) { org.apache.logging.log4j.LogManager.getLogger("SpeedTelly").warn("Could not read offset preset", ex); }
@@ -836,26 +822,6 @@ public final class SprintBridge {
         savePreference(PACE_PREFERENCE, relaxedPace ? "relaxed" : "normal");
     }
 
-    static boolean normalTelly() { return normalTelly; }
-
-    /** The BS legit telly uses the same hold key; regular speed telly never starts while it is on. */
-    static boolean holdKeyDown() { return activate != null && activate.isKeyDown(); }
-
-    static void toggleNormalTelly() {
-        normalTelly = !normalTelly;
-        savePreference(NORMAL_TELLY_PREFERENCE, normalTelly ? "on" : "off");
-    }
-
-    static int normalTellySpeed() { return normalTellyEntryTicks; }
-
-    static void cyclenormalTellySpeed() {
-        // Cycle: 3 (speed telly speed) -> 6 (relaxed) -> 8 (default) -> 12 (really slow)
-        if (normalTellyEntryTicks == 3) normalTellyEntryTicks = 6;
-        else if (normalTellyEntryTicks == 6) normalTellyEntryTicks = 8;
-        else if (normalTellyEntryTicks == 8) normalTellyEntryTicks = 12;
-        else normalTellyEntryTicks = 3;
-        savePreference(NORMAL_TELLY_SPEED_PREFERENCE, Integer.toString(normalTellyEntryTicks));
-    }
 
     static Settings presetSnapshot() {
         return new Settings(placeRight, changeBlocks, placementTurnAmount, centeredSelected,
@@ -918,7 +884,7 @@ public final class SprintBridge {
     }
 
     static boolean controlsMovement() {
-        return BsTelly.controlsMovement() || FINISH.active() || held() && (CYCLE.moving() || normalExitInputs && returning && releasedTurnout && sweep.active());
+        return FINISH.active() || held() && (CYCLE.moving() || normalExitInputs && returning && releasedTurnout && sweep.active());
     }
 
     public static boolean held() {
@@ -1146,7 +1112,7 @@ public final class SprintBridge {
         clutchSaving = false;
         clutchTurnStart = 0;
         clutchTurn.clear();
-        boolean mainHeld = activate.isKeyDown() && !normalTelly();
+        boolean mainHeld = activate.isKeyDown();
         boolean flatHeld = flats.isKeyDown();
         if (runner == null) {
             // The main key is a hold buffer. Airborne presses acquire no input or camera
@@ -2659,11 +2625,6 @@ public final class SprintBridge {
     private static ClassicPlan planClassic(boolean immediate) {
         int baseEntry = ordinarySpeed ? (immediate || fourBlockSpeed ? ENTRY_TICKS : FIRST_CONTACT_TICKS) : 0;
 
-        // Normal telry: same speed telry pipeline, just a slower entry sweep.
-        // Entry takes normalTellyEntryTicks ticks instead of 3, so the camera
-        // turns slower and clicks spread through the flight. Same aimNextBlock,
-        // same beforeInput/queueUse, same everything — only the entry sweep is
-        // stretched.
         if (relaxedPace && ordinarySpeed && !immediate && !fourBlockSpeed) {
             ClassicPlan slower = planClassicWithEntry(immediate, RELAXED_ENTRY_TICKS, RELAXED_ENTRY_TICKS);
             if (slower != null && slower.landingAdvance() >= BridgeAim.CLASSIC_FRONT_EDGE - landingInset - .12
@@ -2875,7 +2836,7 @@ public final class SprintBridge {
     }
 
     // Same as applyLook but for the live player when not inside a speed-telly
-    // bridge segment (runner may be null there). Used by Normal telly and clutch.
+    // bridge segment (runner may be null there). Used by clutch.
     private static void applyLook(EntityPlayerSP player, float yaw, float pitch) {
         Legit.applyLook(player, yaw, pitch);
         player.prevRotationYawHead += player.rotationYaw - player.rotationYawHead;
