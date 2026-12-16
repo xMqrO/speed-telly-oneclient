@@ -111,6 +111,7 @@ public final class SprintBridge {
     private static final ClickCadence clicks = new ClickCadence();
     private static final ClickCadence dragClicks = new ClickCadence();
     private static boolean dragClicksActive;
+    private static long lastPlacementSample = Long.MIN_VALUE;
     private static long tickSample, sample;
     private static final double FOUR_BLOCK_THRESHOLD = .500;
     private static boolean fourBlockSpeed, fourBlockQueued, fourBlockKeyDown, fourBlockFromTap;
@@ -270,7 +271,10 @@ public final class SprintBridge {
 
     /** Drag-click stream: sounds and OneConfig clicks at an exact 25..30 cps cadence while bridging. */
     private static void advanceDragClicks(Minecraft client, long now) {
-        if (!held() || !CYCLE.moving()) {
+        // Drag only while blocks are actually going down (Stage.PLACING). During
+        // the turnaround and approach the stream stops, so the CPS decays and
+        // no click sounds play while the camera is just turning.
+        if (!held() || !CYCLE.backward()) {
             dragClicksActive = false;
             return;
         }
@@ -278,11 +282,50 @@ public final class SprintBridge {
             dragClicks.start(now);
             dragClicksActive = true;
         }
-        while (dragClicks.nextContact() <= now && held() && CYCLE.moving()) {
+        while (dragClicks.nextContact() <= now && held() && CYCLE.backward()) {
+            long contact = dragClicks.nextContact();
             dragClicks.consume();
             ClickSound.play(client);
             InputEvents.postUse(client, true);
             InputEvents.postUse(client, false);
+            // A placement press already delivers a real right click close to this
+            // contact, so do not add a second one on top of it.
+            boolean placementNear = lastPlacementSample != Long.MIN_VALUE
+                    && Math.abs(contact - lastPlacementSample) < STEP * 3L / 8;
+            if (!placementNear) realAirClick(client);
+        }
+    }
+
+    private static boolean airClickLookedUp;
+    private static java.lang.reflect.Method rightClickMouse;
+
+    /** Deliver a genuine vanilla right-click (air) for a drag contact, not just a sound. */
+    private static void realAirClick(Minecraft client) {
+        if (client.thePlayer == null || client.playerController == null) return;
+        if (client.currentScreen != null || !client.inGameHasFocus) return;
+        if (!airClickLookedUp) {
+            airClickLookedUp = true;
+            try {
+                java.lang.reflect.Method method = Minecraft.class.getDeclaredMethod("m_61857590");
+                method.setAccessible(true);
+                rightClickMouse = method;
+            } catch (Throwable failed) {
+                org.apache.logging.log4j.LogManager.getLogger("SpeedTelly")
+                        .warn("Could not resolve rightClickMouse for drag clicks", failed);
+            }
+        }
+        if (rightClickMouse == null) return;
+        MovingObjectPosition saved = client.objectMouseOver;
+        try {
+            client.objectMouseOver = new MovingObjectPosition(
+                    MovingObjectPosition.MovingObjectType.MISS, new Vec3(0, 0, 0), null, null);
+            rightClickMouse.invoke(client);
+        } catch (Throwable failed) {
+            org.apache.logging.log4j.LogManager.getLogger("SpeedTelly")
+                    .warn("Could not deliver drag click", failed);
+            rightClickMouse = null;
+        } finally {
+            client.objectMouseOver = saved;
         }
     }
 
@@ -315,7 +358,7 @@ public final class SprintBridge {
                         || flatLine.contactDue(placed.size() - (openingLedge == null ? 1 : 0), press));
                 // LWJGL2 queues edges for vanilla's mouse loop. Submit only the
                 // scheduled contact, then observe its result before player movement.
-                if (due && drainingTickInputs && candidate == null) useIfReady(client);
+                if (due && drainingTickInputs && candidate == null) useIfReady(client, press);
                 if (!held() || missStart >= 0) break;
             }
         }
@@ -406,7 +449,7 @@ public final class SprintBridge {
         }
     }
 
-    private static void useIfReady(Minecraft client) {
+    private static void useIfReady(Minecraft client, long at) {
         if (!CYCLE.backward()) return;
         if (client.thePlayer.isUsingItem() || false) {
             noteOpeningIssue(client.thePlayer.isUsingItem() ? "Already using an item" : "Game overlay was open");
@@ -420,6 +463,8 @@ public final class SprintBridge {
         if (!pressed) {
             candidate = null;
             noteOpeningIssue(UseClick.lastBlocker());
+        } else {
+            lastPlacementSample = at;
         }
     }
 
@@ -455,6 +500,7 @@ public final class SprintBridge {
         boolean pressed = UseClick.press(client);
         UseClick.setSilent(false);
         if (!pressed) candidate = null;
+        else lastPlacementSample = tickSample;
     }
 
     public static void finishUse(Minecraft client) {
@@ -944,6 +990,7 @@ public final class SprintBridge {
         headingBias = 0;
         clicks.start(sample);
         dragClicksActive = false;
+        lastPlacementSample = Long.MIN_VALUE;
         placed.clear();
         Legit.reroll();
         takeoff = candidate = null;
