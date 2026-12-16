@@ -27,6 +27,7 @@ final class UseClick {
         if (code>=0) {
             KeyBinding.onTick(code);
             ClickSound.play(mc);
+            InputEvents.postUse(mc, true);
             return true;
         }
         int button=code+100;
@@ -46,6 +47,9 @@ final class UseClick {
         pulseCode=code;
         pressed=true;
         ClickSound.play(mc);
+        // A real window mouse message reaches LWJGL/OneConfig by itself; the
+        // binding-pulse fallback bypasses the mouse queue, so post the event.
+        if (bindingPulse) InputEvents.postUse(mc, true);
         return true;
     }
 
@@ -61,6 +65,7 @@ final class UseClick {
             KeyBinding.setKeyBindState(pulseCode,false);
         }
         pressed=false;
+        InputEvents.postUse(mc, false);
     }
 
     static void update(Minecraft mc) {
