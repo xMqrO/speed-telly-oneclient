@@ -1482,6 +1482,11 @@ public final class SprintBridge {
             startSegment();
         }
         if (CYCLE.stage() == Stage.BRIDGE_FLIGHT) {
+            if (daoBridge && !facingBack) {
+                facingBack = true;
+                returning = false;
+                beginTurnKeys(true);
+            }
             if (aimAtTakeoffFace()) CYCLE.beginPlacement();
             else if (runner != null) anticipatePlacement();
         } else if (CYCLE.backward() && (flatJump || shapedSpeed)) {
@@ -1803,6 +1808,16 @@ public final class SprintBridge {
     }
 
     private static void anticipatePlacement() {
+        // Dao Telly starts its stroke right after the edge jump so the 4-tick held-use
+        // contacts fit inside the airtime instead of planning for the last five ticks.
+        if (daoBridge) {
+            if (!facingBack) {
+                facingBack = true;
+                returning = false;
+                beginTurnKeys(true);
+            }
+            return;
+        }
         boolean opening = flatJump && openingLedge != null;
         // Delayed Classic starts once, with the pitch and contact time of its five-block plan.
         if (ordinarySpeed) return;
@@ -2274,13 +2289,13 @@ public final class SprintBridge {
             int ticks = FlatBridge.ticksToFloor(runner, takeoff.getY() + 1);
             boolean level = !OpeningLedge.partial(world, runner, openingLedge.ledge());
             boolean legacyLanding = offsets.usesLegacyLanding(segmentGroup);
-            if (facingBack && sample < raisedAt) {
+            if (!daoBridge && facingBack && sample < raisedAt) {
                 flatCoast = legacyLanding && level && ticks >= 10 && flat.wouldOvershoot(runner, ticks, Double.NaN, false, daoBridge ? 3 : 4);
                 return false;
             }
             if (ticks >= 5 && level && (legacyLanding || turnAngle() >= 22.5))
                 flatCoast = flat.wouldOvershoot(runner, ticks, flatLandingTarget() + flatTargetCorrection, carryingFlatMomentum(), daoBridge ? 3 : 4);
-            if (ticks > (segmentGroup == Group.FIVE ? 6 : 5)) return false;
+            if (!daoBridge && ticks > (segmentGroup == Group.FIVE ? 6 : 5)) return false;
             OpeningLedge.Angles aim = openingLedge.find(world, runner, eye, flatEntryYaw, true, faceHeights[0]);
             if (ticks >= 5 && aim == null) return false;
             if (aim == null) {
