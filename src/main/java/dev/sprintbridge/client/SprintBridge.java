@@ -273,12 +273,11 @@ public final class SprintBridge {
         advanceDragClicks(client, now);
     }
 
-    /** Drag-click stream: sounds and OneConfig clicks at an exact 25..30 cps cadence while bridging. */
+    /** Drag-click stream: sounds and OneConfig clicks at an exact 25..30 cps cadence for the entire bridge run. */
     private static void advanceDragClicks(Minecraft client, long now) {
-        // Drag only while blocks are actually going down (Stage.PLACING). During
-        // the turnaround and approach the stream stops, so the CPS decays and
-        // no click sounds play while the camera is just turning.
-        if (!held() || !CYCLE.backward()) {
+        // Run during the entire active bridge (run-up, flight, placement, landing, rebound)
+        // so EvergreenHUD shows sustained 25-30 CPS regardless of pattern length.
+        if (!held() || !CYCLE.moving()) {
             dragClicksActive = false;
             return;
         }
@@ -286,7 +285,7 @@ public final class SprintBridge {
             dragClicks.start(now);
             dragClicksActive = true;
         }
-        while (dragClicks.nextContact() <= now && held() && CYCLE.backward()) {
+        while (dragClicks.nextContact() <= now && held() && CYCLE.moving()) {
             long contact = dragClicks.nextContact();
             dragClicks.consume();
             ClickSound.play(client);
