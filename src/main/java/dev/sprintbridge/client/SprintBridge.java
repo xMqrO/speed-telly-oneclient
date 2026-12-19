@@ -47,8 +47,9 @@ public final class SprintBridge {
     }
 
     public static final BridgeCycle CYCLE = new BridgeCycle();
-    private static KeyBinding activate, unbraked, flats, clutchHH, toggleDirection;
+    private static KeyBinding activate, unbraked, flats, dao, clutchHH, toggleDirection;
     private static KeyBinding toggleBlocks, openSettings, queueMissKey, clutchSave;
+    private static boolean daoBridge;
     private static EntityPlayerSP queuedMissPlayer;
     private static boolean missThisSegment, missedClick;
     private static long missStart = -1, missExit;
@@ -278,7 +279,7 @@ public final class SprintBridge {
         // Drag only while blocks are actually going down (Stage.PLACING). During
         // the turnaround and approach the stream stops, so the CPS decays and
         // no click sounds play while the camera is just turning.
-        if (!held() || !CYCLE.backward()) {
+        if (daoBridge || !held() || !CYCLE.backward()) {
             dragClicksActive = false;
             return;
         }
@@ -303,10 +304,7 @@ public final class SprintBridge {
     private static boolean airClickLookedUp;
     private static java.lang.reflect.Method rightClickMouse;
 
-    /** Deliver a genuine vanilla right-click (air) for a drag contact, not just a sound. */
-    private static void realAirClick(Minecraft client) {
-        if (client.thePlayer == null || client.playerController == null) return;
-        if (client.currentScreen != null || !client.inGameHasFocus) return;
+    private static java.lang.reflect.Method rightClickMethod() {
         if (!airClickLookedUp) {
             airClickLookedUp = true;
             try {
@@ -315,15 +313,38 @@ public final class SprintBridge {
                 rightClickMouse = method;
             } catch (Throwable failed) {
                 org.apache.logging.log4j.LogManager.getLogger("SpeedTelly")
-                        .warn("Could not resolve rightClickMouse for drag clicks", failed);
+                        .warn("Could not resolve rightClickMouse for synthetic use", failed);
             }
         }
-        if (rightClickMouse == null) return;
+        return rightClickMouse;
+    }
+
+    /** Dao Telly 0 CPS: fire vanilla's held-use click on the real crosshair target, no mouse event or sound. */
+    private static void clickCurrentTarget(Minecraft client) {
+        if (client.thePlayer == null || client.playerController == null) return;
+        if (client.currentScreen != null || !client.inGameHasFocus) return;
+        java.lang.reflect.Method method = rightClickMethod();
+        if (method == null) return;
+        try {
+            method.invoke(client);
+        } catch (Throwable failed) {
+            org.apache.logging.log4j.LogManager.getLogger("SpeedTelly")
+                    .warn("Could not deliver held-use click", failed);
+            rightClickMouse = null;
+        }
+    }
+
+    /** Deliver a genuine vanilla right-click (air) for a drag contact, not just a sound. */
+    private static void realAirClick(Minecraft client) {
+        if (client.thePlayer == null || client.playerController == null) return;
+        if (client.currentScreen != null || !client.inGameHasFocus) return;
+        java.lang.reflect.Method method = rightClickMethod();
+        if (method == null) return;
         MovingObjectPosition saved = client.objectMouseOver;
         try {
             client.objectMouseOver = new MovingObjectPosition(
                     MovingObjectPosition.MovingObjectType.MISS, new Vec3(0, 0, 0), null, null);
-            rightClickMouse.invoke(client);
+            method.invoke(client);
         } catch (Throwable failed) {
             org.apache.logging.log4j.LogManager.getLogger("SpeedTelly")
                     .warn("Could not deliver drag click", failed);
@@ -445,8 +466,8 @@ public final class SprintBridge {
         beforePick(client);
         if (held() && flatJump && CYCLE.backward()) {
             if (!wasPlacing && flatLine == null) {
-                if (queueNextTickSelected() && openingLedge == null) clicks.start(tickSample + STEP + Math.round(STEP * offset(FLAT_CLICK)));
-                else clicks.start(sample);
+                if (queueNextTickSelected() && openingLedge == null) startFlatClicks(tickSample + STEP + Math.round(STEP * offset(FLAT_CLICK)));
+                else startFlatClicks(sample);
             }
             inputReady = true;
             advance(sample);
@@ -461,6 +482,11 @@ public final class SprintBridge {
         }
         client.entityRenderer.getMouseOver(1);
         if (!beforeInput(client)) return;
+        if (daoBridge) {
+            clickCurrentTarget(client);
+            lastPlacementSample = at;
+            return;
+        }
         UseClick.setSilent(true);
         boolean pressed = UseClick.press(client);
         UseClick.setSilent(false);
@@ -544,10 +570,10 @@ public final class SprintBridge {
         if (!held()) return physical;
         boolean moving = CYCLE.moving();
         if (normalExitInputs && returning && classicTurnout && (moving || sweep.active())
-                && (releasedTurnout || (!activate.isKeyDown() && !flats.isKeyDown() && !queuedFlat))
+                && (releasedTurnout || (!activate.isKeyDown() && !daoHeld() && !flats.isKeyDown() && !queuedFlat))
                 && key != options.keyBindJump && key != options.keyBindSprint) {
             // Once the cycle stops, honor a player who releases W or changes direction.
-            if (!moving && !activate.isKeyDown() && !MovementKeys.hardwareDown(options.keyBindForward.getKeyCode())) return physical;
+            if (!moving && !activate.isKeyDown() && !daoHeld() && !MovementKeys.hardwareDown(options.keyBindForward.getKeyCode())) return physical;
             return travelKey(key, forwardYaw);
         }
         if (!moving) return physical;
@@ -569,7 +595,7 @@ public final class SprintBridge {
                 && (key == options.keyBindLeft || key == options.keyBindRight || key == options.keyBindForward || key == options.keyBindBack)) {
             if (sprintStrafeTick != clientTick) {
                 sprintStrafeTick = clientTick;
-                sprintStrafeKey = chainedRow.sprintStrafe(runner, flatLandingTarget() + flatTargetCorrection);
+                sprintStrafeKey = chainedRow.sprintStrafe(runner, flatLandingTarget() + flatTargetCorrection, flatBlocks);
             }
             if (sprintStrafeKey != 0) {
                 return key == options.keyBindForward || key == (sprintStrafeKey < 0 ? options.keyBindLeft : options.keyBindRight);
@@ -737,6 +763,7 @@ public final class SprintBridge {
         activate = bind("hold", 58); // KEY_CAPSLOCK
         unbraked = bind("unbraked", org.lwjgl.input.Keyboard.KEY_V);
         flats = bind("flat", org.lwjgl.input.Keyboard.KEY_N);
+        dao = bind("dao", org.lwjgl.input.Keyboard.KEY_B);
         clutchHH = bind("clutch_hh", org.lwjgl.input.Keyboard.KEY_NONE);
         clutchSave = bind("clutch_save", org.lwjgl.input.Keyboard.KEY_C);
         toggleDirection = bind("turn_direction", org.lwjgl.input.Keyboard.KEY_RBRACKET);
@@ -798,6 +825,21 @@ public final class SprintBridge {
 
     static boolean queueNextTickSelected() {
         return true;
+    }
+
+    private static boolean daoHeld() {
+        return dao != null && dao.isKeyDown();
+    }
+
+    /** 4B Flat modifier or the Dao Telly hold bind both select the flat row pattern. */
+    private static boolean flatKeyDown() {
+        return (flats != null && flats.isKeyDown()) || daoHeld();
+    }
+
+    /** Dao Telly uses the 4-tick vanilla held-use cadence (5 bps, 0 CPS) instead of click chains. */
+    private static void startFlatClicks(long base) {
+        if (daoBridge) clicks.startEvery(base + 1, 4L * STEP);
+        else clicks.start(base);
     }
 
     private static final Path OFFSET_FILE = CLASSIC_STYLE_PREFERENCE.resolveSibling("speed-telly-offsets.telly");
@@ -1016,6 +1058,7 @@ public final class SprintBridge {
         headingBias = 0;
         clicks.start(sample);
         dragClicksActive = false;
+        daoBridge = false;
         lastPlacementSample = Long.MIN_VALUE;
         placed.clear();
         Legit.reroll();
@@ -1105,7 +1148,7 @@ public final class SprintBridge {
         fourBlockKeyDown = down;
         boolean flatPress = false;
         if (flats != null) while (flats.isPressed()) flatPress = true;
-        if (activate != null && !activate.isKeyDown()) waitForRelease = false;
+        if (activate != null && !activate.isKeyDown() && !daoHeld()) waitForRelease = false;
         if (!activeWorld(client)) {
             FINISH.reset();
             while (clutchHH != null && clutchHH.isPressed()) { }
@@ -1214,8 +1257,8 @@ public final class SprintBridge {
         clutchSaving = false;
         clutchTurnStart = 0;
         clutchTurn.clear();
-        boolean mainHeld = activate.isKeyDown();
-        boolean flatHeld = flats.isKeyDown();
+        boolean mainHeld = activate.isKeyDown() || daoHeld();
+        boolean flatHeld = flats.isKeyDown() || daoHeld();
         if (runner == null) {
             // The main key is a hold buffer. Airborne presses acquire no input or camera
             // ownership. Read its current level again on the first grounded tick.
@@ -1402,7 +1445,7 @@ public final class SprintBridge {
             aimNextBlock();
             return;
         }
-        CYCLE.setAutoRebound(!Legit.legitJumps());
+        CYCLE.setAutoRebound(!Legit.legitJumps() || daoBridge);
         CYCLE.tick(runner.onGround, getVelocity(runner).y, !flatJump && !shapedSpeed && landingSupportBelow(),
                 standingOnPlacement, belowBridge);
         if (opener && CYCLE.jump()) openingFloor = runner.posY;
@@ -1461,7 +1504,7 @@ public final class SprintBridge {
     }
 
     private static boolean carryingFlatMomentum() {
-        return flatLandingTarget() >= .465 || consecutiveFlat || flats.isKeyDown() || queuedFlat;
+        return flatLandingTarget() >= .465 || consecutiveFlat || flatKeyDown() || queuedFlat;
     }
 
     static double flatLandingTarget() {
@@ -1508,7 +1551,7 @@ public final class SprintBridge {
         // opening-ledge pipeline has to be dropped before the flight is planned.
         // Slabs and stairs keep the flat: their half-height face cannot anchor a
         // full speed row, and the opener exists to make those ledges usable.
-        boolean firstTellyJump = opener && firstTelly && !flats.isKeyDown() && !queuedFlat
+        boolean firstTellyJump = opener && firstTelly && !flatKeyDown() && !queuedFlat
                 && !OpeningLedge.partial(world, runner, takeoff);
         boolean followsOpener = !opener && openingLedge != null;
         if (followsOpener || firstTellyJump) {
@@ -1528,7 +1571,8 @@ public final class SprintBridge {
         earlyClassicAfterFlat = false;
         speedStrokeMix = Double.NaN;
         sideAirEnd = approachSideTick = approachBackTick = -1;
-        flatJump = (opener && !firstTellyJump) || flats.isKeyDown() || queuedFlat;
+        flatJump = (opener && !firstTellyJump) || flatKeyDown() || queuedFlat;
+        daoBridge = daoHeld();
         lastLandingEdge = !opener && bridgeAim != null && placed.contains(takeoff)
                 ? getEntityPos(runner).subtract(Vec3d.ofCenter(takeoff)).dotProduct(unit(bridgeAim.outward())) - .5
                 : Double.NaN;
@@ -1570,7 +1614,7 @@ public final class SprintBridge {
             flatTargetCorrection = 0;
         }
         // Finish reading the previous row before resetting its length.
-        flatBlocks = 4;
+        flatBlocks = daoBridge ? 3 : 4;
         missThisSegment = queuedMissPlayer == runner;
         queuedMissPlayer = null;
         if (missThisSegment) {
@@ -1877,22 +1921,26 @@ public final class SprintBridge {
         sweep.clear();
         long move = beforePhysics ? tickSample : tickSample + STEP;
         // Plan the first contact and the stroke against the same descent.
-        clicks.start(move + Math.round(STEP * offset(FLAT_CLICK)));
+        startFlatClicks(daoBridge ? move : move + Math.round(STEP * offset(FLAT_CLICK)));
         float destination = openingHeading(placementYaw + sideBias);
         float end = near(runner.rotationYaw, destination);
-        if (segmentGroup == Group.FIVE) {
-            if (world.isAirBlock(flat.block(5)) && (runner.capabilities.isCreativeMode || runner.getHeldItem() != null && runner.getHeldItem().stackSize >= 5)) {
-                flatLine = FlatStrokePlanner.plan(runner, bridgeAim, sample, move, end, rowBow, 0, clicks, false, 5, false);
-                if (flatLine != null) flatBlocks = 5;
+        if (daoBridge) {
+            flatLine = FlatStrokePlanner.plan(runner, bridgeAim, sample, move, end, rowBow, 0, clicks, false, 3, false);
+        } else {
+            if (segmentGroup == Group.FIVE) {
+                if (world.isAirBlock(flat.block(5)) && (runner.capabilities.isCreativeMode || runner.getHeldItem() != null && runner.getHeldItem().stackSize >= 5)) {
+                    flatLine = FlatStrokePlanner.plan(runner, bridgeAim, sample, move, end, rowBow, 0, clicks, false, 5, false);
+                    if (flatLine != null) flatBlocks = 5;
+                }
+                if (flatLine == null) {
+                    segmentGroup = Group.FLAT;
+                    if (FlatBridge.ticksToFloor(runner, takeoff.getY()+1) > 5) return;
+                    clicks.start(move + Math.round(STEP * offset(FLAT_CLICK)));
+                }
             }
-            if (flatLine == null) {
-                segmentGroup = Group.FLAT;
-                if (FlatBridge.ticksToFloor(runner, takeoff.getY()+1) > 5) return;
-                clicks.start(move + Math.round(STEP * offset(FLAT_CLICK)));
-            }
+            if (flatLine == null)
+                flatLine = FlatStrokePlanner.plan(runner, bridgeAim, sample, move, end, rowBow, 0, clicks, false, 4, false);
         }
-        if (flatLine == null)
-            flatLine = FlatStrokePlanner.plan(runner, bridgeAim, sample, move, end, rowBow, 0, clicks, false, 4, false);
         joinFlatStroke();
     }
 
@@ -1917,7 +1965,8 @@ public final class SprintBridge {
         float end = near(yaw, placementYaw + returnSign * (float)offset);
         end = returnSign > 0 ? Math.max(yaw, end) : Math.min(yaw, end);
         long nextMovement = beforePhysics ? tickSample : tickSample + STEP;
-        flatLine = FlatStrokePlanner.plan(runner, bridgeAim, start, nextMovement, end, rowBow, 1, clicks, false);
+        flatLine = FlatStrokePlanner.plan(runner, bridgeAim, start, nextMovement, end, rowBow, 1, clicks, false,
+                daoBridge ? 3 : 4, false);
     }
 
     private static float near(float from, float target) {
@@ -1979,7 +2028,7 @@ public final class SprintBridge {
         Vec3d right = rotation(0, forwardYaw + 90);
         double lanePosition = getEntityPos(runner).subtract(Vec3d.ofCenter(takeoff)).dotProduct(right)
                 + 4 * getVelocity(runner).dotProduct(right);
-        boolean classicSelected = !flats.isKeyDown() && !queuedFlat;
+        boolean classicSelected = !flatKeyDown() && !queuedFlat;
         boolean nextIsSpeed = classicSelected && activate.isKeyDown();
         // Releasing mid-Classic still finishes this turn. Use the same lane and
         // landing target we would have used with the key held through block five.
@@ -2003,7 +2052,7 @@ public final class SprintBridge {
         }
         double drift = lanePosition - laneTarget;
         float correction = (float) -Math.toDegrees(Math.atan2(drift, offsetLane && flatJump ? 1.8 : 2.8));
-        if (!flats.isKeyDown() && !queuedFlat) {
+        if (!flatKeyDown() && !queuedFlat) {
             AimRandom random = AimRandom.current();
             float variation;
             if (counterNext) {
@@ -2110,7 +2159,7 @@ public final class SprintBridge {
             double maxYaw = Math.min(14, placementHeading + allowedTurn - tail);
             // A flat travels four level blocks. Carry the sprint along the row
             // and bring the feet back inside it before the first side contact.
-            ClassicRebound.Launch launch = flats.isKeyDown() || queuedFlat
+            ClassicRebound.Launch launch = flatKeyDown() || queuedFlat
                     ? new ClassicRebound.Launch(Legacy.clamp(Math.toDegrees(Math.atan2(.16 - x - 5 * vx, 2.8)),
                             -22, Math.min(14, placementHeading + TurnPath.MAX_SAMPLED_SWEEP - tail)), false, false, false, false)
                     : ClassicRebound.choose(z, x, vz, vx, maxYaw, tail,
@@ -2150,7 +2199,7 @@ public final class SprintBridge {
             }
             impulseFraction = 1 - tail / Math.max(1, Math.abs(end - current));
         }
-        boolean released = !activate.isKeyDown() && !flats.isKeyDown() && !queuedFlat;
+        boolean released = !activate.isKeyDown() && !daoHeld() && !flats.isKeyDown() && !queuedFlat;
         if (classicTurnout && (platformFinish || released)) {
             end = near(end, released ? releaseHeading() : forwardYaw);
             releasedTurnout = true;
@@ -2216,11 +2265,11 @@ public final class SprintBridge {
             boolean level = !OpeningLedge.partial(world, runner, openingLedge.ledge());
             boolean legacyLanding = offsets.usesLegacyLanding(segmentGroup);
             if (facingBack && sample < raisedAt) {
-                flatCoast = legacyLanding && level && ticks >= 10 && flat.wouldOvershoot(runner, ticks, Double.NaN, false);
+                flatCoast = legacyLanding && level && ticks >= 10 && flat.wouldOvershoot(runner, ticks, Double.NaN, false, flatBlocks);
                 return false;
             }
             if (ticks >= 5 && level && (legacyLanding || turnAngle() >= 22.5))
-                flatCoast = flat.wouldOvershoot(runner, ticks, flatLandingTarget() + flatTargetCorrection, carryingFlatMomentum());
+                flatCoast = flat.wouldOvershoot(runner, ticks, flatLandingTarget() + flatTargetCorrection, carryingFlatMomentum(), flatBlocks);
             if (ticks > (segmentGroup == Group.FIVE ? 6 : 5)) return false;
             OpeningLedge.Angles aim = openingLedge.find(world, runner, eye, flatEntryYaw, true, faceHeights[0]);
             if (ticks >= 5 && aim == null) return false;
@@ -2271,7 +2320,7 @@ public final class SprintBridge {
             flat = new FlatBridge(bridgeAim);
             int ticks = FlatBridge.ticksToFloor(runner, takeoff.getY() + 1);
             if (ticks > (earlyFlatContacts || !queueNextTickSelected() ? 5 : 4)) {
-                flatCoast = flat.wouldOvershoot(runner, ticks, flatLandingTarget() + flatTargetCorrection, carryingFlatMomentum());
+                flatCoast = flat.wouldOvershoot(runner, ticks, flatLandingTarget() + flatTargetCorrection, carryingFlatMomentum(), flatBlocks);
                 return false;
             }
             return aimNextBlock();

@@ -21,6 +21,7 @@ import dev.sprintbridge.core.TurnPath;
 final class FlatStrokePlanner {
     private static final int STEP = TurnPath.SAMPLES_PER_TICK;
     private static final int HORIZON = 7;
+    private static final int DAO_HORIZON = 14;
     static final double FIVE_FLAT_THRESHOLD = .450;
     private static final float[] BIASES = {-0.85f, -0.60f, -0.35f, 0, 0.35f, 0.60f, 0.85f};
     static final class Window {
@@ -45,29 +46,30 @@ final class FlatStrokePlanner {
     static FlatLine plan(EntityPlayerSP player, BridgeAim aim, long start, long firstMove, float endYaw,
                          double bow, int first, ClickCadence clicks, boolean classicOpening, int blocks,
                          boolean fastOpening) {
+        int horizon = blocks <= 3 ? DAO_HORIZON : HORIZON;
         FlatLine guide = blocks == 5 ? planStroke(player, aim, start, firstMove, endYaw, bow, first,
-                clicks.copy(), classicOpening, blocks, fastOpening, null) : null;
+                clicks.copy(), classicOpening, blocks, fastOpening, null, horizon) : null;
         if (blocks == 5 && guide == null) return null;
         return planStroke(player, aim, start, firstMove, endYaw, bow, first, clicks, classicOpening,
-                blocks, fastOpening, guide);
+                blocks, fastOpening, guide, horizon);
     }
 
     private static FlatLine planStroke(EntityPlayerSP player, BridgeAim aim, long start, long firstMove,
                          float endYaw, double bow, int first, ClickCadence clicks, boolean classicOpening,
-                         int blocks, boolean fastOpening, FlatLine guide) {
+                         int blocks, boolean fastOpening, FlatLine guide, int horizon) {
         float initial = player.rotationPitch, yaw = player.rotationYaw;
         boolean partialOpening = first == 0 && OpeningLedge.partial((WorldClient)player.worldObj, player, aim.ledge());
         FlatLine.Arc arc = new FlatLine.Arc(yaw, initial, endYaw, bow, blocks == 5);
-        Window[][] faces = new Window[blocks][HORIZON+1];
+        Window[][] faces = new Window[blocks][horizon+1];
         Vec3d eye = getEyePos(player), initialEye = eye, velocity = getVelocity(player);
         double feet = player.posY, floor = aim.ledge().getY()+1;
         Vec3d outward = unit(aim.outward());
         Vec3d penultimateEdge = Vec3d.ofCenter(aim.flatFace(blocks - 1).anchor()).add(outward.multiply(0.5));
-        int[] supportNeeded = new int[HORIZON+1];
-        int landingTick = HORIZON;
+        int[] supportNeeded = new int[horizon+1];
+        int landingTick = horizon;
         boolean shortLanding = false;
         boolean grounded = player.onGround;
-        for (int tick=1; tick<=HORIZON; tick++) {
+        for (int tick=1; tick<=horizon; tick++) {
             // S accelerates toward the row during the entire stroke.
             float predictedYaw = arc.yaw(Math.min(87, initial + 8*tick));
             if (guide != null) {
@@ -124,7 +126,7 @@ final class FlatStrokePlanner {
         // movement ticks for the rest. Fit all four into the shortened flight.
         boolean shortClassic = classicOpening && partialOpening && OpeningLedge.bottomSlab((WorldClient)player.worldObj, aim.ledge());
         FlatLine line = chooseStroke(arc, initial, faces, supportNeeded, landingTick, start, firstMove,
-                first, clicks, partialOpening, classicOpening, fastOpening || shortClassic);
+                first, clicks, partialOpening, classicOpening, fastOpening || shortClassic, horizon);
         if (line != null && first == 0 && blocks == 4 && SprintBridge.queueNextTickSelected()) {
             line = delayOpening(line, arc, initial, faces, supportNeeded, landingTick, start, firstMove, clicks, fastOpening);
             if (shortLanding) return smoothShortOpening(line, arc, initial, faces, start, firstMove, clicks);
@@ -146,7 +148,7 @@ final class FlatStrokePlanner {
 
     private static FlatLine chooseStroke(FlatLine.Arc arc, float initial, Window[][] faces, int[] supportNeeded,
                                          int landingTick, long start, long firstMove, int first, ClickCadence clicks,
-                                         boolean partialOpening, boolean classicOpening, boolean fastOpening) {
+                                         boolean partialOpening, boolean classicOpening, boolean fastOpening, int horizon) {
         int blocks = faces.length;
         if (blocks == 4 && !fastOpening && (first > 0 || !partialOpening && (classicOpening || SprintBridge.queueNextTickSelected()))) {
             FlatLine early = beforeRebound(arc, initial, faces, supportNeeded, landingTick, start, firstMove, first, clicks);
@@ -164,19 +166,19 @@ final class FlatStrokePlanner {
             return spacedOpening(arc, initial, faces, supportNeeded, landingTick, start, firstMove, clicks, fastOpening, landingTick);
         }
         if (first == 0 && !classicOpening) {
-            FlatLine opening = latestOpening(arc, initial, faces, supportNeeded, landingTick, start, firstMove, clicks, partialOpening);
+            FlatLine opening = latestOpening(arc, initial, faces, supportNeeded, landingTick, start, firstMove, clicks, partialOpening, horizon);
             if (opening != null) return opening;
         }
         if (classicOpening) {
             for (long offset = (long)(landingTick - 3) * STEP; offset > 0; offset -= STEP / 2) {
-                FlatLine line = fitStroke(arc, initial, faces, start + offset, firstMove, first, clicks, offset, supportNeeded);
+                FlatLine line = fitStroke(arc, initial, faces, start + offset, firstMove, first, clicks, offset, supportNeeded, horizon);
                 if (line != null) {
                     clicks.shift(offset);
                     return line;
                 }
             }
         }
-        return fitStroke(arc, initial, faces, start, firstMove, first, clicks, 0, null);
+        return fitStroke(arc, initial, faces, start, firstMove, first, clicks, 0, null, horizon);
     }
 
     private static FlatLine smoothShortOpening(FlatLine original, FlatLine.Arc arc, float initial, Window[][] faces,
@@ -282,10 +284,10 @@ final class FlatStrokePlanner {
     }
 
     private static FlatLine fitStroke(FlatLine.Arc arc, float initial, Window[][] faces, long start, long firstMove,
-                                      int first, ClickCadence clicks, long offset, int[] supportNeeded) {
+                                      int first, ClickCadence clicks, long offset, int[] supportNeeded, int horizon) {
         FlatLine best = null;
         double bestScore = -Double.MAX_VALUE;
-        for (int tick=faces.length-first; tick<=HORIZON; tick++) {
+        for (int tick=faces.length-first; tick<=horizon; tick++) {
             Window last = faces[faces.length-1][tick];
             if (last == null) continue;
             for (float fraction : new float[]{0.25f, 0.5f, 0.75f}) {
@@ -296,7 +298,7 @@ final class FlatStrokePlanner {
                     int length = Math.max(STEP, base+shift);
                     for (float bias : BIASES) {
                         FlatLine line = new FlatLine(start,length,arc,initial,end,bias);
-                        double score = score(line,faces,firstMove,first,clicks,offset,supportNeeded) - 0.04*tick;
+                        double score = score(line,faces,firstMove,first,clicks,offset,supportNeeded,horizon) - 0.04*tick;
                         if (score > bestScore) { best = line; bestScore = score; }
                     }
                 }
@@ -306,7 +308,7 @@ final class FlatStrokePlanner {
     }
 
     private static FlatLine latestOpening(FlatLine.Arc arc, float initial, Window[][] faces, int[] supportNeeded,
-                                          int landingTick, long start, long firstMove, ClickCadence clicks, boolean partialOpening) {
+                                          int landingTick, long start, long firstMove, ClickCadence clicks, boolean partialOpening, int horizon) {
         for (int delay = landingTick - 1; delay >= 0; delay--) {
             long shift = (long)delay * STEP;
             long[] times = new long[faces.length + 1];
@@ -318,7 +320,7 @@ final class FlatStrokePlanner {
                 long at = clicks.contact(i) + shift;
                 int tick = (int)Math.ceil((at - firstMove) / (double)STEP);
                 if (tick < 1 || placed > 0 && !separateContacts(times[placed], at, firstMove)) continue;
-                if (tick > Math.min(HORIZON, landingTick + 1) || supportNeeded[tick] > placed) break;
+                if (tick > Math.min(horizon, landingTick + 1) || supportNeeded[tick] > placed) break;
                 Window face = faces[placed][tick];
                 if (face == null) continue;
                 if (placed == 0) {
@@ -506,7 +508,7 @@ final class FlatStrokePlanner {
         return low<=high ? new Window(low,high) : null;
     }
 
-    private static double score(FlatLine line, Window[][] faces, long firstMove, int first, ClickCadence clicks, long offset, int[] supportNeeded) {
+    private static double score(FlatLine line, Window[][] faces, long firstMove, int first, ClickCadence clicks, long offset, int[] supportNeeded, int horizon) {
         int index=first, previousTick=0;
         long previousClientTick=Long.MIN_VALUE;
         double worst=1, sum=0, carry=0;
@@ -514,7 +516,7 @@ final class FlatStrokePlanner {
             long t=clicks.contact(i) + offset;
             int tick=(int)Math.ceil((t-firstMove)/(double)STEP);
             if(tick<=previousTick) continue;
-            if(tick>HORIZON) break;
+            if(tick>horizon) break;
             if (supportNeeded != null && supportNeeded[tick] > index) break;
             if (!SprintBridge.queueNextTickSelected() && t / STEP == previousClientTick) continue;
             Window face=faces[index][tick];
@@ -530,7 +532,7 @@ final class FlatStrokePlanner {
                 // the next ordinary click can still hit along the very same stroke.
                 long next = clicks.contact(i + 1);
                 int nextTick = (int)Math.ceil((next - firstMove) / (double)STEP);
-                Window nextFace = nextTick <= HORIZON ? faces[index][nextTick] : null;
+                Window nextFace = nextTick <= horizon ? faces[index][nextTick] : null;
                 if (nextFace != null) carry = Math.max(0, Math.min(0.4, nextFace.margin(line.pitch(next))));
             }
             worst=Math.min(worst, margin);
