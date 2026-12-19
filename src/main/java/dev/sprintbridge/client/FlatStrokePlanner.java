@@ -127,11 +127,47 @@ final class FlatStrokePlanner {
         boolean shortClassic = classicOpening && partialOpening && OpeningLedge.bottomSlab((WorldClient)player.worldObj, aim.ledge());
         FlatLine line = chooseStroke(arc, initial, faces, supportNeeded, landingTick, start, firstMove,
                 first, clicks, partialOpening, classicOpening, fastOpening || shortClassic, horizon);
+        if (line == null && blocks <= 3) {
+            line = daoFallback(arc, initial, faces, supportNeeded, landingTick, start, firstMove, clicks, horizon);
+        }
         if (line != null && first == 0 && blocks == 4 && SprintBridge.queueNextTickSelected()) {
             line = delayOpening(line, arc, initial, faces, supportNeeded, landingTick, start, firstMove, clicks, fastOpening);
             if (shortLanding) return smoothShortOpening(line, arc, initial, faces, start, firstMove, clicks);
         }
         return line;
+    }
+
+    /** Lenient 3-block Dao stroke: take the 4-tick cadence contacts wherever the faces are visible. */
+    private static FlatLine daoFallback(FlatLine.Arc arc, float initial, Window[][] faces, int[] supportNeeded,
+                                       int landingTick, long start, long firstMove, ClickCadence clicks, int horizon) {
+        int blocks = faces.length;
+        for (int delay = 0; delay <= 6; delay++) {
+            long shift = (long) delay * STEP;
+            float[] pitches = new float[blocks + 1];
+            pitches[0] = initial;
+            boolean ok = true;
+            for (int i = 0; i < blocks; i++) {
+                long at = clicks.contact(i) + shift;
+                int tick = (int)Math.ceil((at - firstMove) / (double)STEP);
+                if (tick < 1 || tick > horizon || tick > landingTick + 2 || supportNeeded[tick] > i) { ok = false; break; }
+                Window w = faces[i][tick];
+                if (w == null || w.low >= w.high) { ok = false; break; }
+                float margin = Math.min(.5f, (w.high - w.low) * .2f);
+                float mid = (w.low + w.high) * .5f;
+                float p = Math.max(mid, pitches[i] + .01f);
+                p = Math.min(p, w.high - margin);
+                p = Math.max(p, w.low + margin);
+                if (p < w.low || p > w.high) { ok = false; break; }
+                pitches[i + 1] = p;
+            }
+            if (!ok) continue;
+            long[] times = new long[blocks + 1];
+            times[0] = Math.max(start, clicks.contact(0) + shift - STEP * 9 / 4);
+            for (int i = 0; i < blocks; i++) times[i + 1] = clicks.contact(i) + shift;
+            if (delay > 0) clicks.shift(shift);
+            return new FlatLine(arc, times, pitches, true);
+        }
+        return null;
     }
 
     private static FlatLine delayOpening(FlatLine original, FlatLine.Arc arc, float pitch, Window[][] faces,

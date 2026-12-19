@@ -1956,6 +1956,12 @@ public final class SprintBridge {
         float end = near(runner.rotationYaw, destination);
         if (daoBridge) {
             flatLine = FlatStrokePlanner.plan(runner, bridgeAim, sample, move, end, rowBow, 0, clicks, false, 3, false);
+            if (flatLine == null) {
+                org.apache.logging.log4j.LogManager.getLogger("SpeedTelly").info(
+                        "Dao stroke failed: ticks={}, pitch={}, yaw={}, end={}, player={}",
+                        FlatBridge.ticksToFloor(runner, takeoff.getY() + 1), runner.rotationPitch, runner.rotationYaw,
+                        end, getEntityPos(runner));
+            }
         } else {
             if (segmentGroup == Group.FIVE) {
                 if (world.isAirBlock(flat.block(5)) && (runner.capabilities.isCreativeMode || runner.getHeldItem() != null && runner.getHeldItem().stackSize >= 5)) {
