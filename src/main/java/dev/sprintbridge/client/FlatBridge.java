@@ -70,12 +70,12 @@ final class FlatBridge {
     // Choose a vanilla sprint diagonal during the early ascent of a chained flat.
     // A small reduction here avoids releasing S close to touchdown, after most of
     // the opportunity to recover that speed has passed.
-    int sprintStrafe(EntityPlayerSP player, double target, int blocks) {
+    int sprintStrafe(EntityPlayerSP player, double target) {
         if (!(target >= .465) || !player.isSprinting()) return 0;
-        int ticks = ticksToFloor(player, block(blocks).getY() + 1);
+        int ticks = ticksToFloor(player, block(4).getY() + 1);
         if (ticks < 8 || ticks > 11) return 0;
         Vec3d along = unit(aim.outward()), across = new Vec3d(-along.z, 0, along.x);
-        Vec3d position = getEntityPos(player).subtract(Vec3d.ofCenter(block(blocks)));
+        Vec3d position = getEntityPos(player).subtract(Vec3d.ofCenter(block(4)));
         double carry = (1 - Math.pow(.91, ticks)) / .09;
         Vec3d projected = position.add(getVelocity(player).multiply(carry));
         double edge = projected.dotProduct(along) - .5;

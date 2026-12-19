@@ -34,14 +34,6 @@ public final class ClickCadence {
         for (int i = 1; i < contacts.length; i++) contacts[i] = contacts[i-1] + interval();
     }
 
-    /** Fixed-interval schedule (used for the 4-tick held-use cadence of 0 CPS Dao Telly). */
-    public void startEvery(long sample, long intervalSamples) {
-        spacing = intervalSamples;
-        head = 0;
-        contacts[0] = sample;
-        for (int i = 1; i < contacts.length; i++) contacts[i] = contacts[i-1] + spacing;
-    }
-
     private double interval() {
         if (spacing > 0) return spacing;
         if (dragLeft <= 0) {
