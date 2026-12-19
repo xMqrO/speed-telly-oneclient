@@ -485,6 +485,7 @@ public final class SprintBridge {
             noteOpeningIssue(client.thePlayer.isUsingItem() ? "Already using an item" : "Game overlay was open");
             return;
         }
+        if (daoBridge) aimAtCurrentFace(client);
         client.entityRenderer.getMouseOver(1);
         if (!beforeInput(client)) return;
         if (daoBridge) {
@@ -500,6 +501,42 @@ public final class SprintBridge {
             noteOpeningIssue(UseClick.lastBlocker());
         } else {
             lastPlacementSample = at;
+        }
+    }
+
+    private static final float[] AIM_FRACTIONS = {0.5f, 0.38f, 0.62f, 0.24f, 0.76f, 0.12f, 0.88f};
+    private static final float[] AIM_INSETS = {0.5f, 0.38f, 0.62f, 0.26f, 0.74f, 0.14f, 0.86f};
+
+    /** Dao Telly 0 CPS: put the real crosshair on the next flat face from the live eye before each held-use click. */
+    private static void aimAtCurrentFace(Minecraft client) {
+        if (targetFace == null || runner == null || world == null) return;
+        BridgeAim.Face face = targetFace;
+        Vec3d eye = getEyePos(runner);
+        BlockPos a = face.anchor();
+        Vec3d n = unit(face.side());
+        double reach = getBlockInteractionRange(runner);
+        for (float height : AIM_INSETS) {
+            for (float side : AIM_FRACTIONS) {
+                Vec3d point;
+                if (n.y != 0) {
+                    point = new Vec3d(a.getX() + side, a.getY() + (n.y > 0 ? 1 : 0) + n.y * .01,
+                            a.getZ() + height);
+                } else if (n.x != 0) {
+                    point = new Vec3d(a.getX() + (n.x > 0 ? 1 : 0) + n.x * .01,
+                            a.getY() + height, a.getZ() + side);
+                } else {
+                    point = new Vec3d(a.getX() + side, a.getY() + height,
+                            a.getZ() + (n.z > 0 ? 1 : 0) + n.z * .01);
+                }
+                double dx = point.x - eye.x, dy = point.y - eye.y, dz = point.z - eye.z;
+                double flat = Math.sqrt(dx * dx + dz * dz);
+                if (flat * flat + dy * dy > reach * reach) continue;
+                float yaw = (float)Math.toDegrees(Math.atan2(-dx, dz));
+                float pitch = (float)Math.toDegrees(Math.atan2(-dy, flat));
+                applyLook(yaw, pitch);
+                client.entityRenderer.getMouseOver(1);
+                if (targetFace.matches(client.objectMouseOver)) return;
+            }
         }
     }
 
