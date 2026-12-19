@@ -1402,6 +1402,7 @@ public final class SprintBridge {
             aimNextBlock();
             return;
         }
+        CYCLE.setAutoRebound(!Legit.legitJumps());
         CYCLE.tick(runner.onGround, getVelocity(runner).y, !flatJump && !shapedSpeed && landingSupportBelow(),
                 standingOnPlacement, belowBridge);
         if (opener && CYCLE.jump()) openingFloor = runner.posY;
@@ -1432,7 +1433,8 @@ public final class SprintBridge {
             else if (runner != null) anticipatePlacement();
         } else if (CYCLE.backward() && (flatJump || shapedSpeed)) {
             aimNextBlock();
-        } else if (previous == Stage.PLACING && (CYCLE.stage() == Stage.LANDING || CYCLE.stage() == Stage.STOPPED || CYCLE.jump())) {
+        } else if ((previous == Stage.PLACING || previous == Stage.LANDING)
+                && (CYCLE.stage() == Stage.LANDING || CYCLE.stage() == Stage.STOPPED || CYCLE.jump())) {
             turnForward();
         }
     }

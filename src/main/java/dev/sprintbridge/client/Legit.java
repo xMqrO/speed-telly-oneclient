@@ -34,6 +34,7 @@ final class Legit {
 
     private static boolean rotations = true;
     private static boolean humanClicks = true;
+    private static boolean legitJumps = true;
 
     private static double yawError, pitchError;
 
@@ -51,6 +52,7 @@ final class Legit {
                     String value = line.substring(eq + 1).trim();
                     if ("rotations".equals(key)) rotations = !"off".equalsIgnoreCase(value);
                     else if ("clicks".equals(key)) humanClicks = !"fast".equalsIgnoreCase(value);
+                    else if ("jumps".equals(key)) legitJumps = !"auto".equalsIgnoreCase(value);
                 }
             }
         } catch (IOException | RuntimeException ex) {
@@ -70,6 +72,13 @@ final class Legit {
 
     static void setHumanClicks(boolean on) {
         humanClicks = on;
+        save();
+    }
+
+    static boolean legitJumps() { return legitJumps; }
+
+    static void setLegitJumps(boolean on) {
+        legitJumps = on;
         save();
     }
 
@@ -146,7 +155,8 @@ final class Legit {
     private static void save() {
         try {
             Legacy.writeString(file(), "rotations=" + (rotations ? "on" : "off") + "\n"
-                    + "clicks=" + (humanClicks ? "human" : "fast") + "\n");
+                    + "clicks=" + (humanClicks ? "human" : "fast") + "\n"
+                    + "jumps=" + (legitJumps ? "legit" : "auto") + "\n");
         } catch (IOException ex) {
             org.apache.logging.log4j.LogManager.getLogger("SpeedTelly").warn("Could not save legit preferences", ex);
         }

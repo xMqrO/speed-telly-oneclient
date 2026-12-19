@@ -10,6 +10,10 @@ public final class BridgeCycle {
     private Stage stage = Stage.IDLE;
     private boolean jump;
     private boolean rebound;
+    private boolean autoRebound = true;
+
+    /** Legit jumps mode: stop on the landed block instead of chaining the next rebound jump. */
+    public void setAutoRebound(boolean on) { autoRebound = on; }
 
     public boolean canFinishOnRelease() {
         return stage == Stage.BRIDGE_FLIGHT || stage == Stage.PLACING || stage == Stage.LANDING
@@ -57,8 +61,12 @@ public final class BridgeCycle {
             case LANDING:
                 if (grounded) {
                     if (standingOnPlacement) {
-                        tapFor(Stage.BRIDGE_TAKEOFF);
-                        rebound = true;
+                        if (autoRebound) {
+                            tapFor(Stage.BRIDGE_TAKEOFF);
+                            rebound = true;
+                        } else {
+                            stop();
+                        }
                     } else stop();
                 } else if (belowBridge) {
                     stop();

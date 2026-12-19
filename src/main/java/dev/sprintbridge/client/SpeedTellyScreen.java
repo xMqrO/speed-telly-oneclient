@@ -100,10 +100,11 @@ final class SpeedTellyScreen extends GuiScreen {
             button(34, half + 4, 118, half, "Load selected");
             button(35, 0, 142, wide, "Delete selected");
         } else if (page == LEGIT) {
-            button(40, 0, 62, wide, "");
-            button(42, 0, 86, wide, "");
-            button(43, 0, 110, wide, "Reset to defaults");
-            button(44, 0, 134, wide, "");
+            button(40, 0, 46, wide, "");
+            button(42, 0, 68, wide, "");
+            button(45, 0, 90, wide, "");
+            button(44, 0, 112, wide, "");
+            button(43, 0, 134, wide, "Reset to defaults");
         } else if (page == SOUNDS) {
             button(50, 0, 66, half, "Previous pack");
             button(51, half + 4, 66, half, "Next pack");
@@ -235,11 +236,15 @@ final class SpeedTellyScreen extends GuiScreen {
         } else if (id == 43) {
             Legit.setRotations(true);
             Legit.setHumanClicks(true);
+            Legit.setLegitJumps(true);
             Legit.reroll();
             ok("Legit input reset to defaults");
         } else if (id == 44) {
             ClickSound.setEnabled(!ClickSound.enabled());
             ok("Click sounds: " + (ClickSound.enabled() ? "on" : "off"));
+        } else if (id == 45) {
+            Legit.setLegitJumps(!Legit.legitJumps());
+            ok("Legit jumps: " + (Legit.legitJumps() ? "on (one jump per press)" : "off (auto rebound chain)"));
         }
     }
 
@@ -441,9 +446,10 @@ final class SpeedTellyScreen extends GuiScreen {
         } else if (page == LEGIT) {
             relabel(40, "Mouse-safe aim: " + (Legit.rotations() ? "ON" : "OFF"));
             relabel(42, "Click hold: " + (Legit.humanClicks() ? "HUMAN (28-70 ms)" : "FAST (12 ms)"));
+            relabel(45, "Legit jumps: " + (Legit.legitJumps() ? "ON (1 jump per press)" : "OFF (auto chain)"));
             relabel(44, "Click sounds: " + (ClickSound.enabled() ? "ON" : "OFF"));
-            drawCenteredString(fontRendererObj, "Human input", width / 2, top + 28, 0xffffff);
-            drawCenteredString(fontRendererObj, Legit.sensitivityLine(), width / 2, top + 42, 0xffff55);
+            drawCenteredString(fontRendererObj, "Human input", width / 2, top + 22, 0xffffff);
+            drawCenteredString(fontRendererObj, Legit.sensitivityLine(), width / 2, top + 34, 0xffff55);
             drawCenteredString(fontRendererObj, clip("Saved in config/speed-telly-legit.txt"), width / 2, top + 160, 0x999999);
             drawCenteredString(fontRendererObj, status, width / 2, top + 172, statusError ? 0xff7777 : 0xcccccc);
         } else if (page == SOUNDS) {
@@ -566,8 +572,9 @@ final class SpeedTellyScreen extends GuiScreen {
             switch (id) {
                 case 40: return "Rounds every turn to whole mouse counts at your sensitivity. A rotation off that grid cannot come from a mouse.";
                 case 42: return "Human holds the use button 28-70 ms. Fast restores the original 12 ms pulse.";
-                case 43: return "Mouse-safe aim on, human click hold.";
+                case 43: return "Mouse-safe aim on, human click hold, legit jumps on.";
                 case 44: return "Plays a click sound for every right click the mod places (each block placement, drag-click chain, clutch and HH click).";
+                case 45: return "Legit jumps: after landing the run ends on the block and you press again for the next jump. Stops the nonstop automatic rebound jump chain that can flag as Fly.";
                 default: return null;
             }
         }
