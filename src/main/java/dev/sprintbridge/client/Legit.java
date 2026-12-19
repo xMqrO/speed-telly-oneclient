@@ -34,7 +34,7 @@ final class Legit {
 
     private static boolean rotations = true;
     private static boolean humanClicks = true;
-    private static boolean legitJumps = true;
+    private static boolean legitJumps = false;
 
     private static double yawError, pitchError;
 

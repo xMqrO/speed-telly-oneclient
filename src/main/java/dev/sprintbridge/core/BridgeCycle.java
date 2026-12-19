@@ -11,9 +11,13 @@ public final class BridgeCycle {
     private boolean jump;
     private boolean rebound;
     private boolean autoRebound = true;
+    private boolean singleJump;
 
     /** Legit jumps mode: stop on the landed block instead of chaining the next rebound jump. */
     public void setAutoRebound(boolean on) { autoRebound = on; }
+
+    /** Dao Telly opening: jump once at the edge instead of the two-jump speed-telly runway setup. */
+    public void setSingleJump(boolean on) { singleJump = on; }
 
     public boolean canFinishOnRelease() {
         return stage == Stage.BRIDGE_FLIGHT || stage == Stage.PLACING || stage == Stage.LANDING
@@ -40,7 +44,7 @@ public final class BridgeCycle {
                 if (grounded) stage = Stage.RUN_UP;
                 break;
             case RUN_UP:
-                if (grounded) tapFor(Stage.RUN_UP_TAKEOFF);
+                if (grounded) tapFor(singleJump ? Stage.BRIDGE_TAKEOFF : Stage.RUN_UP_TAKEOFF);
                 else stop();
                 break;
             case RUN_UP_TAKEOFF:

@@ -236,7 +236,7 @@ final class SpeedTellyScreen extends GuiScreen {
         } else if (id == 43) {
             Legit.setRotations(true);
             Legit.setHumanClicks(true);
-            Legit.setLegitJumps(true);
+            Legit.setLegitJumps(false);
             Legit.reroll();
             ok("Legit input reset to defaults");
         } else if (id == 44) {
