@@ -13,10 +13,11 @@ import org.lwjgl.input.Keyboard;
 
 final class SpeedTellyScreen extends GuiScreen {
     private static final ResourceLocation CIRCLE = new ResourceLocation("sprintbridge", "textures/gui/circle.png");
-    private static final int MAIN = 0, PRESETS = 1, CONFIGS = 2, LEGIT = 3, HELP = 4, CREDITS = 5, SOUNDS = 6, NOTICE = 7;
-    private static final String[] TABS = {"Main", "Presets", "Configs", "Legit", "Help", "Credits", "Sounds"};
+    private static final int MAIN = 0, PATTERNS = 1, PRESETS = 2, CONFIGS = 3, LEGIT = 4, HELP = 5, CREDITS = 6, SOUNDS = 7, NOTICE = 8;
+    private static final String[] TABS = {"Main", "Patterns", "Presets", "Configs", "Legit", "Help", "Credits", "Sounds"};
     private static final String[] TAB_TIPS = {
             "Last run info and the main toggles.",
+            "Telly bridge block patterns: click a preset to use it.",
             "Quick presets kept together in one file.",
             "Named config files stored in this instance.",
             "Human input, mouse-safe aim and click timing.",
@@ -41,7 +42,7 @@ final class SpeedTellyScreen extends GuiScreen {
 
     @Override public void initGui() {
         buttonList.clear();
-        wide = Math.min(300, width - 24);
+        wide = Math.min(360, width - 24);
         left = (width - wide) / 2;
         top = Math.max(2, (height - 208) / 2);
         int half = (wide - 4) / 2;
@@ -50,13 +51,16 @@ final class SpeedTellyScreen extends GuiScreen {
         dragging = false;
         deleteArmed = null;
         if (page != NOTICE) {
-            int gap = 3;
+            int gap = 2;
             int tabWidth = (wide - 4 - (TABS.length - 1) * gap) / TABS.length;
             for (int i = 0; i < TABS.length; i++) {
                 String label = page == i ? "[" + TABS[i] + "]" : TABS[i];
-                label = fontRendererObj.trimStringToWidth(label, tabWidth - 6);
+                label = fontRendererObj.trimStringToWidth(label, tabWidth);
                 buttonList.add(new GuiButton(110 + i, left + 2 + i * (tabWidth + gap), top + 4, tabWidth, 18, label));
             }
+        }
+        if (page == PATTERNS) {
+            for (int i = 0; i < 5; i++) button(60 + i, 0, 50 + i * 24, wide, "");
         }
         if (page == MAIN) {
             button(0, 0, 74, half, "");
@@ -191,10 +195,18 @@ final class SpeedTellyScreen extends GuiScreen {
             default:
                 break;
         }
-        if (page == PRESETS) actionPresets(button.id);
+        if (page == PATTERNS) actionPatterns(button.id);
+        else if (page == PRESETS) actionPresets(button.id);
         else if (page == CONFIGS) actionConfigs(button.id);
         else if (page == LEGIT) actionLegit(button.id);
         else if (page == SOUNDS) actionSounds(button.id);
+    }
+
+    private void actionPatterns(int id) {
+        if (id < 60 || id > 64) return;
+        int index = id - 60;
+        SprintBridge.setTellyPattern(index);
+        ok("Telly pattern: " + SprintBridge.tellyPatternName(index));
     }
 
     private void actionSounds(int id) {
@@ -404,6 +416,13 @@ final class SpeedTellyScreen extends GuiScreen {
             drawCenteredString(fontRendererObj, "Last speed: " + SprintBridge.lastSpeed(), width / 2, top + 48, 0xeeeeee);
             drawCenteredString(fontRendererObj, clip("Last opener: " + SprintBridge.lastOpener()), width / 2, top + 60, 0xeeeeee);
             drawString(fontRendererObj, "Turn", left + wide - 92, top + 124, 0xffffff);
+        } else if (page == PATTERNS) {
+            drawCenteredString(fontRendererObj, "Telly bridge pattern", width / 2, top + 30, 0xffffff);
+            for (int i = 0; i < 5; i++) {
+                String name = SprintBridge.tellyPatternName(i);
+                relabel(60 + i, name + (i == SprintBridge.tellyPattern() ? "   [ IN USE ]" : ""));
+            }
+            drawCenteredString(fontRendererObj, clip(status), width / 2, top + 172, statusError ? 0xff7777 : 0xcccccc);
         } else if (page == PRESETS) {
             drawCenteredString(fontRendererObj, "Quick presets", width / 2, top + 30, 0xffffff);
             drawCenteredString(fontRendererObj, "Saved in " + PRESET_FILE, width / 2, top + 42, 0x999999);
@@ -501,6 +520,16 @@ final class SpeedTellyScreen extends GuiScreen {
     private String tip(int id) {
         if (id >= 110 && id < 110 + TABS.length) return TAB_TIPS[id - 110];
         if (id == 90) return "Close the Speed Telly screen.";
+        if (page == PATTERNS) {
+            switch (id) {
+                case 60: return "Classic: base, step, forward, forward, cap above the middle. The original 5-block speed telly.";
+                case 61: return "Two Supports: base, step, support, top block, landing. 5 blocks per jump, two supports under a raised row.";
+                case 62: return "Buildup rise 1: base, step, run, landing. 4 blocks per jump, no cap.";
+                case 63: return "Buildup rise 2: base, flat, step, landing. 4 blocks per jump, no cap.";
+                case 64: return "Buildup rise 3: base, flat, flat, top landing. 4 blocks per jump, no cap.";
+                default: return null;
+            }
+        }
         if (page == MAIN) {
             switch (id) {
                 case 0: return "Side the bridge is placed toward. Click to switch left/right.";

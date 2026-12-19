@@ -217,14 +217,22 @@ final class SpeedFinish {
 
     // Landing on the sixth block can leave the player inside the space for the
     // next raised center. Find five separate, reachable contacts for that Classic.
+    private boolean twoSupports() { return aim.pattern() == BridgeAim.PATTERN_TWO_SUPPORTS; }
+
+    private int chosenRise(int fallback) {
+        int want = aim.buildupRise();
+        return want > 0 ? want : fallback;
+    }
+
     Recovery recovery(int first, boolean quickRebound, boolean fiveRecovery) {
         if (touchdown < first + 3 || touchdown > 12) return null;
+        boolean two = twoSupports();
         Recovery best = null;
         double bestCost = Double.POSITIVE_INFINITY;
-        for (boolean capLast : new boolean[]{false, true}) {
+        for (boolean capLast : two ? new boolean[]{false} : new boolean[]{false, true}) {
             int[] order = capLast ? new int[]{0, 1, 2, 3, 4} : new int[]{0, 1, 2, 4, 3};
             int end = touchdown - 1;
-            if (supports(bodies[end], aim.speedFace(capLast ? 3 : 2).destination())) end++;
+            if (supports(bodies[end], aim.speedFace(two ? 4 : capLast ? 3 : 2).destination())) end++;
             int start = first - 1;
             int span = end - start + 1;
             if (span < order.length) continue;
@@ -262,13 +270,14 @@ final class SpeedFinish {
                     if (cost < bestCost) {
                         boolean lift = false;
                         for (int k = 1; k < pitches.length; k++) lift |= pitches[k] < pitches[k - 1];
-                        if (lift && !fitSupports(ranges, start, ticks, pitches, capLast)) continue;
+                        if (lift && !two && !fitSupports(ranges, start, ticks, pitches, capLast)) continue;
                         bestCost = cost;
-                        best = new Recovery(ticks, pitches, capLast, lift, 1);
+                        best = new Recovery(ticks, pitches, capLast, two ? false : lift, chosenRise(1));
                     }
                 }
             }
         }
+        if (two) return best;
         if (quickRebound && fiveRecovery) {
             if (best != null && best.skipCap) best.turnoutTick = best.contactTick(3);
             return smoothOpenerRecovery(first, best);
@@ -277,7 +286,7 @@ final class SpeedFinish {
             if (best != null) best.turnoutTick = best.contactTick(3);
             double bestCostAtLanding = best == null ? Double.POSITIVE_INFINITY : recoveryCost(best);
             for (int choice = 1; choice <= 4; choice++) {
-                Recovery option = supportsOnly(first, choice % 4, true);
+                Recovery option = supportsOnly(first, chosenRise(choice % 4), true);
                 if (option == null) continue;
                 double cost = recoveryCost(option);
                 if (cost < bestCostAtLanding) {
@@ -293,7 +302,7 @@ final class SpeedFinish {
             int turnout = best.turnoutTick;
             double bestTravel = sightTravel(best);
             for (int rise = 1; rise <= 3 && bestTravel > .01; rise++) {
-                Recovery option = supportsOnly(first, rise);
+                Recovery option = supportsOnly(first, chosenRise(rise));
                 if (option == null || option.turnoutTick > turnout) continue;
                 double travel = sightTravel(option);
                 if (travel + .25 < bestTravel) {
@@ -311,7 +320,7 @@ final class SpeedFinish {
     private Recovery smoothOpenerRecovery(int first, Recovery current) {
         double best = current == null ? Double.POSITIVE_INFINITY : openerCost(current);
         for (int rise = 0; rise <= 3; rise++) {
-            Recovery option = supportsOnly(first, rise, true);
+            Recovery option = supportsOnly(first, chosenRise(rise), true);
             if (option == null || option.turnoutTick > touchdown) continue;
             double cost = openerCost(option);
             if (cost < best) {
@@ -414,6 +423,7 @@ final class SpeedFinish {
     }
 
     private Recovery supportsOnly(int first, int rise, boolean quick) {
+        if (twoSupports()) return null;
         int start = first - 1;
         if (touchdown < start + 3 || touchdown > 12) return null;
         int end = touchdown - 1;
@@ -470,6 +480,7 @@ final class SpeedFinish {
 
     ClassicLook classicLook(int entryTicks, FirstContact contact, boolean fourthBlock) {
         ClassicLook look = classicLook(entryTicks, false, false, contact, fourthBlock);
+        if (twoSupports()) return look;
         if (entryTicks == 0 || (look != null && (contact != FirstContact.EXACT || look.dipUntil() == entryTicks + 4))) return look;
         ClassicLook otherOrder = classicLook(entryTicks, true, false, contact, fourthBlock);
         if (otherOrder != null && (look == null || otherOrder.dipUntil() < look.dipUntil())) look = otherOrder;
@@ -480,7 +491,8 @@ final class SpeedFinish {
 
     private ClassicLook classicLook(int entryTicks, boolean capLast, boolean allowLanding, FirstContact contact, boolean fourthBlock) {
         int[] order = capLast ? new int[]{0, 1, 2, 3, 4} : new int[]{0, 1, 2, 4, 3};
-        boolean supported = touchdown > 0 && (supports(bodies[touchdown-1], aim.speedFace(2).destination())
+        boolean supported = touchdown > 0 && (supports(bodies[touchdown-1],
+                aim.speedFace(twoSupports() ? 4 : 2).destination())
                 || capLast && supports(bodies[touchdown-1], aim.speedFace(3).destination()));
         int limit = touchdown + (allowLanding && supported ? 1 : 0);
         int firstTick = entryTicks == 0 ? 2 : entryTicks - 1;

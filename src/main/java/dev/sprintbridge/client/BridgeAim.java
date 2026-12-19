@@ -18,9 +18,12 @@ import java.util.Set;
 
 /** Pitch-only targeting along the placement heading. The actual use still uses the vanilla crosshair. */
 final class BridgeAim {
+    static final int PATTERN_CLASSIC = 0, PATTERN_TWO_SUPPORTS = 1;
+    static final int PATTERN_BUILDUP_1 = 2, PATTERN_BUILDUP_2 = 3, PATTERN_BUILDUP_3 = 4;
     final BlockPos ledge;
     final EnumFacing outward;
     final Vec3d back;
+    private int pattern = PATTERN_CLASSIC;
     BridgeAim(BlockPos ledge, EnumFacing outward, Vec3d back) {
         this.ledge = ledge;
         this.outward = outward;
@@ -29,6 +32,14 @@ final class BridgeAim {
     BlockPos ledge() { return ledge; }
     EnumFacing outward() { return outward; }
     Vec3d back() { return back; }
+    BridgeAim pattern(int value) { pattern = value; return this; }
+    int pattern() { return pattern; }
+    int buildupRise() {
+        if (pattern == PATTERN_BUILDUP_1) return 1;
+        if (pattern == PATTERN_BUILDUP_2) return 2;
+        if (pattern == PATTERN_BUILDUP_3) return 3;
+        return 0;
+    }
 
     // Three blocks of travel plus half of the last block, measured from the takeoff center.
     static final double CLASSIC_FRONT_EDGE = 3.5;
@@ -78,8 +89,22 @@ final class BridgeAim {
     }
 
     // Five blocks observed on a normal speed, relative to the takeoff ledge.
+    // Slot 3 is always the landing block destination and slot 4 the last
+    // pre-landing block, so the planner's capLast=false order (0,1,2,4,3)
+    // matches each pattern's physical click order.
     Face speedFace(int index) {
         BlockPos first = ledge.offset(outward);
+        if (pattern == PATTERN_TWO_SUPPORTS) {
+            BlockPos second = first.offset(outward);
+            switch (index) {
+                case 0: return new Face(ledge, outward);              // (1,0) base
+                case 1: return new Face(first, EnumFacing.UP);        // (1,1) step
+                case 2: return new Face(first, outward);              // (2,0) support
+                case 3: return new Face(second.up(), outward);        // (3,1) landing
+                case 4: return new Face(second, EnumFacing.UP);       // (2,1) top row
+                default: throw new IllegalArgumentException("Two supports placement index " + index);
+            }
+        }
         switch (index) {
             case 0: return new Face(ledge, outward);
             case 1: return new Face(first, EnumFacing.UP);

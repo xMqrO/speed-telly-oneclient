@@ -64,6 +64,10 @@ public final class SprintBridge {
     private static final Path PLACEMENT_TURN_PREFERENCE = new java.io.File(Minecraft.getMinecraft().mcDataDir,"config").toPath().resolve("speed-telly-placement-turn.txt");
     private static final Path FIRST_JUMP_PREFERENCE = new java.io.File(Minecraft.getMinecraft().mcDataDir,"config").toPath().resolve("speed-telly-first-jump.txt");
     private static final Path PACE_PREFERENCE = new java.io.File(Minecraft.getMinecraft().mcDataDir,"config").toPath().resolve("speed-telly-pace.txt");
+    private static final Path PATTERN_PREFERENCE = new java.io.File(Minecraft.getMinecraft().mcDataDir,"config").toPath().resolve("speed-telly-pattern.txt");
+    private static final String[] PATTERN_KEYS = {"classic", "twosupports", "buildup1", "buildup2", "buildup3"};
+    private static final String[] PATTERN_NAMES = {"Classic", "Two Supports", "Buildup 1", "Buildup 2", "Buildup 3"};
+    private static int tellyPattern = BridgeAim.PATTERN_CLASSIC;
     private static boolean firstTelly = true, relaxedPace = true;
        // slowly and the clicks spread through the flight. Really slow compared to speed telly.
     // Configurable: 3 (speed telly speed) -> 6 (relaxed) -> 8 (default) -> 12 (really slow).
@@ -744,6 +748,8 @@ public final class SprintBridge {
         placeRight = readPreference(TURN_PREFERENCE, "right");
         firstTelly = !"flat".equals(readPreferenceValue(FIRST_JUMP_PREFERENCE));
         relaxedPace = !"normal".equals(readPreferenceValue(PACE_PREFERENCE));
+        String pattern = readPreferenceValue(PATTERN_PREFERENCE);
+        for (int i = 0; i < PATTERN_KEYS.length; i++) if (PATTERN_KEYS[i].equals(pattern)) tellyPattern = i;
         if (Files.exists(OFFSET_FILE)) {
             try { offsets = OffsetProfile.readActive(OFFSET_FILE); }
             catch (IOException ex) { org.apache.logging.log4j.LogManager.getLogger("SpeedTelly").warn("Could not read offset preset", ex); }
@@ -894,6 +900,26 @@ public final class SprintBridge {
         relaxedPace = !relaxedPace;
         savePreference(PACE_PREFERENCE, relaxedPace ? "relaxed" : "normal");
     }
+
+    static int tellyPattern() { return tellyPattern; }
+
+    static String tellyPatternName(int index) {
+        return index >= 0 && index < PATTERN_NAMES.length ? PATTERN_NAMES[index] : "Classic";
+    }
+
+    static void setTellyPattern(int index) {
+        if (index < 0 || index >= PATTERN_KEYS.length) return;
+        tellyPattern = index;
+        savePreference(PATTERN_PREFERENCE, PATTERN_KEYS[index]);
+    }
+
+    private static int buildupRise() {
+        return tellyPattern == BridgeAim.PATTERN_BUILDUP_1 ? 1
+                : tellyPattern == BridgeAim.PATTERN_BUILDUP_2 ? 2
+                : tellyPattern == BridgeAim.PATTERN_BUILDUP_3 ? 3 : 0;
+    }
+
+    private static boolean buildupPattern() { return buildupRise() > 0; }
 
 
     static Settings presetSnapshot() {
@@ -1524,7 +1550,7 @@ public final class SprintBridge {
         Group previousGroup = segmentGroup;
         if (flatJump) segmentGroup = opener && requestFive ? Group.FIVE : Group.FLAT;
         else if (fourBlockSpeed) segmentGroup = Group.FOUR;
-        else if (recoveringFromFour || fourBlockKeyDown || fourBlockQueued) segmentGroup = Group.BUILDUP;
+        else if (recoveringFromFour || fourBlockKeyDown || fourBlockQueued || buildupPattern()) segmentGroup = Group.BUILDUP;
         else segmentGroup = Group.SPEED;
         if (previousGroup != segmentGroup) landingCorrection = 0;
         openingFlatChain = flatJump && (opener || openingFlatChain);
@@ -2261,7 +2287,8 @@ public final class SprintBridge {
         preview = new LandingPreview(world, runner, back, takeoff.getY(), false,
                 forwardYaw - placementYaw);
         shapedSpeed = true;
-        bridgeAim = new BridgeAim(takeoff, face.sideHit, back);
+        bridgeAim = new BridgeAim(takeoff, face.sideHit, back)
+                .pattern(fourBlockSpeed ? BridgeAim.PATTERN_CLASSIC : tellyPattern);
         return aimNextBlock();
     }
 
@@ -2299,7 +2326,8 @@ public final class SprintBridge {
                 float preferredYaw = speedYaw;
                 ClassicPlan plan = null;
                 if (ordinarySpeed) {
-                    if (classicAfterFlat) {
+                    if (bridgeAim.buildupRise() > 0) plan = supportOnlyClassic(preferredYaw, bridgeAim.buildupRise());
+                    if (plan == null && classicAfterFlat) {
                         // Keep the lateral approach if the earlier contact still leaves
                         // enough forward reach for the next launch.
                         long previousSideEnd = sideAirEnd;
@@ -2636,6 +2664,10 @@ public final class SprintBridge {
     }
 
     private static ClassicPlan supportOnlyClassic(float preferredYaw) {
+        return supportOnlyClassic(preferredYaw, 0);
+    }
+
+    private static ClassicPlan supportOnlyClassic(float preferredYaw, int forcedRise) {
         boolean originalStraight = straightPlacement;
         boolean bestStraight = originalStraight;
         float bestYaw = preferredYaw;
@@ -2653,8 +2685,8 @@ public final class SprintBridge {
                 for (int entry = FIRST_CONTACT_TICKS + 1; entry >= ENTRY_TICKS; entry--) {
                     SpeedFinish model = new SpeedFinish(bridgeAim, runner, speedYaw, 0, 0, 0, 0,
                             straightPlacement ? 0 : returnSign, sightFraction, preferredDip, predictEntryInputs(entry - ENTRY_TICKS, ENTRY_TICKS));
-                    for (int choice = 1; choice <= 4; choice++) {
-                        int rise = choice % 4;
+                    for (int choice = 1; choice <= (forcedRise > 0 ? 1 : 4); choice++) {
+                        int rise = forcedRise > 0 ? forcedRise : choice % 4;
                         SpeedFinish.Recovery stroke = model.supportsOnly(entry, rise);
                         if (stroke == null) continue;
                         double side = model.sideExitCost(returnSign, true);
@@ -3261,7 +3293,9 @@ public final class SprintBridge {
                 }
             }
             if (!flatJump) {
-                lastSpeed = fourBlockSpeed ? "4B speed" : skippingCap() ? "Recovery" : flatSpeed ? "Two supports" : "Classic";
+                boolean twoSupports = bridgeAim != null && bridgeAim.pattern() == BridgeAim.PATTERN_TWO_SUPPORTS;
+                lastSpeed = fourBlockSpeed ? "4B speed" : flatSpeed || twoSupports ? "Two supports"
+                        : skippingCap() ? "Buildup " + (recoveryStroke != null ? recoveryStroke.rise : 1) : "Classic";
                 lastSpeedBlocks = placed.size();
             }
             if (openingLedge != null && flatLine != null && flatLine.hasContactSchedule() && placed.size() < flatBlocks) {
