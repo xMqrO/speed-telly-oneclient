@@ -918,7 +918,7 @@ public final class SprintBridge {
 
     /** Dao Telly 0 CPS uses the 4-tick vanilla held-use cadence instead of click chains. */
     private static void startFlatClicks(long base) {
-        if (daoBridge) startFlatClicks(base + 2L * STEP);
+        if (daoBridge) clicks.startEvery(base + 2L * STEP, 4L * STEP);
         else clicks.start(base);
     }
 
