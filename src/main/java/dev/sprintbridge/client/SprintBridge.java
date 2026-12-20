@@ -50,6 +50,7 @@ public final class SprintBridge {
     private static KeyBinding activate, unbraked, flats, dao, clutchHH, toggleDirection;
     private static KeyBinding toggleBlocks, openSettings, queueMissKey, clutchSave;
     private static boolean daoBridge;
+    private static long lastDaoLookSample = Long.MIN_VALUE;
     private static EntityPlayerSP queuedMissPlayer;
     private static boolean missThisSegment, missedClick;
     private static long missStart = -1, missExit;
@@ -320,6 +321,21 @@ public final class SprintBridge {
         return rightClickMouse;
     }
 
+    private static final float[] daoFaceAim(BridgeAim.Face face) {
+        Vec3d eye = getEyePos(runner);
+        Vec3d n = unit(face.side());
+        BlockPos a = face.anchor();
+        Vec3d point = new Vec3d(
+                a.getX() + .5 + (n.x > 0 ? .01 : n.x < 0 ? -.01 : 0),
+                a.getY() + (n.y > 0 ? 1.01 : n.y < 0 ? -.01 : .5),
+                a.getZ() + .5 + (n.z > 0 ? .01 : n.z < 0 ? -.01 : 0));
+        double dx = point.x - eye.x, dy = point.y - eye.y, dz = point.z - eye.z;
+        return new float[]{
+                (float)Math.toDegrees(Math.atan2(-dx, dz)),
+                (float)Math.toDegrees(Math.atan2(-dy, Math.sqrt(dx * dx + dz * dz)))
+        };
+    }
+
     /** Dao Telly 0 CPS: fire vanilla's use click on the real crosshair target, no mouse event/sound. */
     private static void clickCurrentTarget(Minecraft client) {
         if (client.thePlayer == null || client.playerController == null) return;
@@ -458,6 +474,18 @@ public final class SprintBridge {
             }
             applyLook(flatLine.yaw(pitch), pitch);
         }
+        if (daoBridge && targetFace != null && missStart < 0) {
+            // Continuous face-seeking rotation: the camera glides toward the next
+            // Dao face at a bounded human flick rate instead of snapping at the click.
+            float[] aim = daoFaceAim(targetFace);
+            long dt = lastDaoLookSample == Long.MIN_VALUE ? 1 : Math.max(1, sample - lastDaoLookSample);
+            double maxStep = 28.0 * dt;
+            double dYaw = Legacy.wrap(aim[0] - runner.rotationYaw);
+            double dPitch = aim[1] - runner.rotationPitch;
+            applyLook(runner.rotationYaw + (float)Legacy.clamp(dYaw, -maxStep, maxStep),
+                    runner.rotationPitch + (float)Legacy.clamp(dPitch, -maxStep * .7, maxStep * .7));
+            lastDaoLookSample = sample;
+        }
     }
 
     public static void nextInputs(Minecraft client) {
@@ -481,18 +509,21 @@ public final class SprintBridge {
             noteOpeningIssue(client.thePlayer.isUsingItem() ? "Already using an item" : "Game overlay was open");
             return;
         }
-        if (daoBridge) aimAtCurrentFace(client);
         client.entityRenderer.getMouseOver(1);
-        if (!beforeInput(client)) return;
+        boolean ready = beforeInput(client);
         if (daoBridge) {
-            clickCurrentTarget(client);
-            lastPlacementSample = at;
+            // The crosshair correction is continuous in applySample. If the face
+            // still isn't under the crosshair this contact is skipped silently —
+            // never snapped, never aborting the run.
+            if (ready) {
+                clickCurrentTarget(client);
+                lastPlacementSample = at;
+            } else {
+                openingUseIssue = null;
+            }
             return;
         }
-        UseClick.setSilent(true);
-        boolean pressed = UseClick.press(client);
-        UseClick.setSilent(false);
-        if (!pressed) {
+        if (!ready) {
             candidate = null;
             noteOpeningIssue(UseClick.lastBlocker());
         } else {
@@ -887,7 +918,7 @@ public final class SprintBridge {
 
     /** Dao Telly 0 CPS uses the 4-tick vanilla held-use cadence instead of click chains. */
     private static void startFlatClicks(long base) {
-        if (daoBridge) clicks.startEvery(base + 1, 4L * STEP);
+        if (daoBridge) startFlatClicks(base + 2L * STEP);
         else clicks.start(base);
     }
 
@@ -1108,6 +1139,7 @@ public final class SprintBridge {
         clicks.start(sample);
         dragClicksActive = false;
         daoBridge = false;
+        lastDaoLookSample = Long.MIN_VALUE;
         lastPlacementSample = Long.MIN_VALUE;
         placed.clear();
         Legit.reroll();
