@@ -672,6 +672,18 @@ public final class SprintBridge {
             if (key == options.keyBindLeft || key == options.keyBindRight)
                 return !straightPlacement && key == (returnSign > 0 ? options.keyBindRight : options.keyBindLeft);
         }
+        if (daoBridge && CYCLE.backward() && bridgeAim != null && takeoff != null
+                && (key == options.keyBindForward || key == options.keyBindBack
+                || key == options.keyBindLeft || key == options.keyBindRight)) {
+            // Keep the body over the Dao row: steer the movement keys along the
+            // bridge axis with a lateral correction back toward the centerline.
+            Vec3d along = unit(bridgeAim.outward());
+            Vec3d cross = new Vec3d(-along.z, 0, along.x);
+            double lateral = getEntityPos(runner).subtract(Vec3d.ofCenter(takeoff)).dotProduct(cross);
+            double correction = Legacy.clamp(-lateral * 2.0, -.45, .45);
+            Vec3d dir = along.add(cross.multiply(correction));
+            return travelKey(key, (float)Math.toDegrees(Math.atan2(-dir.x, dir.z)));
+        }
         if (key == options.keyBindForward) return forward();
         if (key == options.keyBindBack) return backwardKey();
         if (key == options.keyBindJump) return jumpKey();
@@ -1715,6 +1727,11 @@ public final class SprintBridge {
             // Choose the in-lane endpoint before starting the opening turn.
             if (openingLedge != null) flatEntryYaw = openingHeading(flatEntryYaw);
         }
+        if (daoBridge) {
+            // A flat Dao row is straight: no bow, no lane wander, no side aim drift.
+            sideBias = 0;
+            flatEntryYaw = placementYaw;
+        }
         earlyFlatContacts = false;
         if (flatJump && !opener) {
             Vec3d outward = rotation(0, forwardYaw);
@@ -1730,6 +1747,7 @@ public final class SprintBridge {
         requestedHold = random.nextInt(2400, 4801) + (int)Math.round(STEP * offset(OPEN_TIME));
         rowBow = returnSign * random.nextDouble(0.55, 1.3) * (random.nextBoolean() ? 1 : -1);
         rowBow += Math.signum(rowBow) * offset(BOW);
+        if (daoBridge) rowBow = 0;
         openingLift = random.nextDouble(1.3, 1.7);
         openingLift += offset(LIFT);
         placementPeak = random.nextDouble(0.59, 0.69);
