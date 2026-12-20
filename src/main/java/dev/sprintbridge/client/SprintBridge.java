@@ -249,7 +249,8 @@ public final class SprintBridge {
         if (held() && flatJump && CYCLE.stage() == Stage.LANDING && runner.onGround && overlapsFlatEnd()) {
             // A last contact after the landing move can put the last block under the feet.
             // supportingBlockPos still identifies the previous block until the next move.
-            confirmedLaunch = flat.block(flatBlocks);
+            confirmedLaunch = support(runner).filter(p -> p.equals(flat.block(flatBlocks))
+                    || p.equals(flat.block(flatBlocks - 1))).orElse(flat.block(flatBlocks));
             CYCLE.tick(true, getVelocity(runner).y, false, true, false);
             startSegment();
         }
@@ -1536,7 +1537,11 @@ public final class SprintBridge {
 
     private static boolean isLandingBlock(BlockPos pos) {
         if (!placed.contains(pos)) return false;
-        if (flatJump) return placed.size() == flatBlocks && flat.block(flatBlocks).equals(pos);
+        if (flatJump) {
+            if (!daoBridge) return placed.size() == flatBlocks && flat.block(flatBlocks).equals(pos);
+            return placed.size() >= flatBlocks - 1
+                    && (flat.block(flatBlocks).equals(pos) || flat.block(flatBlocks - 1).equals(pos));
+        }
         if (flatSpeed) return placed.size() == 5 && bridgeAim.flatSpeedFace(4).destination().equals(pos);
         if (fourBlockSpeed && placed.size() == 6) return bridgeAim.fourBlockExtension().destination().equals(pos);
         if (shapedSpeed) return placed.size() >= 4 && bridgeAim.speedFace(3).destination().equals(pos);
@@ -1564,8 +1569,9 @@ public final class SprintBridge {
     }
 
     private static boolean overlapsFlatEnd() {
-        if (flat == null || placed.size() != flatBlocks) return false;
-        BlockPos end = flat.block(flatBlocks);
+        if (flat == null || placed.size() < (daoBridge ? flatBlocks - 1 : flatBlocks)) return false;
+        BlockPos end = daoBridge && !placed.contains(flat.block(flatBlocks))
+                ? flat.block(flatBlocks - 1) : flat.block(flatBlocks);
         if (!placed.contains(end)) return false;
         Box feet = getBoundingBox(runner).offset(0, -.01, 0);
         if (feet.intersects(new Box(end))) return true;
@@ -2387,7 +2393,7 @@ public final class SprintBridge {
             bridgeAim = new BridgeAim(face.getBlockPos(), face.sideHit, new Vec3d(-Math.sin(yaw), 0, Math.cos(yaw)));
             flat = new FlatBridge(bridgeAim);
             int ticks = FlatBridge.ticksToFloor(runner, takeoff.getY() + 1);
-            if (ticks > (earlyFlatContacts || !queueNextTickSelected() ? 5 : 4)) {
+            if (!daoBridge && ticks > (earlyFlatContacts || !queueNextTickSelected() ? 5 : 4)) {
                 flatCoast = flat.wouldOvershoot(runner, ticks, flatLandingTarget() + flatTargetCorrection, carryingFlatMomentum(), daoBridge ? 3 : 4);
                 return false;
             }
