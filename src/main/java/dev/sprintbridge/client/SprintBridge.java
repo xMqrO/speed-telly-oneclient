@@ -116,9 +116,6 @@ public final class SprintBridge {
     private static final ClickCadence clicks = new ClickCadence();
     private static final ClickCadence dragClicks = new ClickCadence();
     private static boolean dragClicksActive;
-    private static final TurnPath daoSweep = new TurnPath();
-    private static double daoStrokeMix = Double.NaN;
-    private static BridgeAim.Face daoSweepFace;
     private static long lastPlacementSample = Long.MIN_VALUE;
     private static long tickSample, sample;
     private static final double FOUR_BLOCK_THRESHOLD = .500;
@@ -460,10 +457,6 @@ public final class SprintBridge {
                 else flatEntry = null;
             }
             applyLook(flatLine.yaw(pitch), pitch);
-        }
-        if (daoBridge && daoSweepFace != null) {
-            // Same placement-stroke rotations the telly bridge turns with.
-            applyLook(daoSweep.yawAt(sample), daoSweep.pitchAt(sample));
         }
     }
 
@@ -876,26 +869,6 @@ public final class SprintBridge {
         return dao != null && dao.isKeyDown();
     }
 
-    /** Dao rotations use the same TurnPath placement stroke the telly bridge turns with. */
-    private static void beginDaoSweep(BridgeAim.Face face, long until) {
-        if (face == null || runner == null || world == null) return;
-        if (Double.isNaN(daoStrokeMix)) daoStrokeMix = AimRandom.current().nextDouble(2);
-        Vec3d eye = getEyePos(runner);
-        Vec3d n = unit(face.side());
-        BlockPos a = face.anchor();
-        Vec3d point = new Vec3d(
-                a.getX() + .5 + (n.x > 0 ? .01 : n.x < 0 ? -.01 : 0),
-                a.getY() + (n.y > 0 ? 1.01 : n.y < 0 ? -.01 : .5),
-                a.getZ() + .5 + (n.z > 0 ? .01 : n.z < 0 ? -.01 : 0));
-        double dx = point.x - eye.x, dy = point.y - eye.y, dz = point.z - eye.z;
-        float yaw = (float)Math.toDegrees(Math.atan2(-dx, dz));
-        float pitch = (float)Math.toDegrees(Math.atan2(-dy, Math.sqrt(dx * dx + dz * dz)));
-        int duration = (int)Math.max(1, Math.min(3, until - sample));
-        daoSweep.begin(sample, duration, runner.rotationYaw, runner.rotationPitch, yaw, pitch);
-        daoSweep.usePlacementStroke(daoStrokeMix, false);
-        daoSweepFace = face;
-    }
-
     private static boolean flatKeyDown() {
         return (flats != null && flats.isKeyDown()) || daoHeld();
     }
@@ -1123,9 +1096,6 @@ public final class SprintBridge {
         clicks.start(sample);
         dragClicksActive = false;
         daoBridge = false;
-        daoSweep.clear();
-        daoSweepFace = null;
-        daoStrokeMix = Double.NaN;
         lastPlacementSample = Long.MIN_VALUE;
         placed.clear();
         Legit.reroll();
@@ -1661,9 +1631,6 @@ public final class SprintBridge {
         sideAirEnd = approachSideTick = approachBackTick = -1;
         flatJump = (opener && !firstTellyJump) || flatKeyDown() || queuedFlat;
         daoBridge = daoHeld();
-        daoSweep.clear();
-        daoSweepFace = null;
-        daoStrokeMix = Double.NaN;
         lastLandingEdge = !opener && bridgeAim != null && placed.contains(takeoff)
                 ? getEntityPos(runner).subtract(Vec3d.ofCenter(takeoff)).dotProduct(unit(bridgeAim.outward())) - .5
                 : Double.NaN;
@@ -2027,7 +1994,6 @@ public final class SprintBridge {
         float end = near(runner.rotationYaw, destination);
         if (daoBridge) {
             flatLine = FlatStrokePlanner.plan(runner, bridgeAim, sample, move, end, rowBow, 0, clicks, false, 3, false);
-            if (flatLine != null) beginDaoSweep(bridgeAim.flatFace(0), clicks.nextContact());
             if (flatLine == null) {
                 org.apache.logging.log4j.LogManager.getLogger("SpeedTelly").info(
                         "Dao stroke failed: ticks={}, pitch={}, yaw={}, end={}, player={}",
@@ -2623,8 +2589,6 @@ public final class SprintBridge {
         int index = placed.size();
         BridgeAim.Face face = bridgeAim.flatFace(index);
         targetFace = face;
-        if (daoBridge && (daoSweepFace == null || !daoSweepFace.anchor().equals(face.anchor())))
-            beginDaoSweep(face, clicks.nextContact());
         if (index > 0) return flatLine != null;
 
         boolean queued = queueNextTickSelected();
@@ -3462,8 +3426,6 @@ public final class SprintBridge {
             if (openingLedge != null && flatLine != null && flatLine.hasContactSchedule() && placed.size() < flatBlocks) {
                 targetFace = bridgeAim.flatFace(placed.size());
                 inputReady = true;
-                if (daoBridge && (daoSweepFace == null || !daoSweepFace.anchor().equals(targetFace.anchor())))
-                    beginDaoSweep(targetFace, clicks.nextContact());
             } else if (flatJump && flatLine == null && placed.size() == 1) {
                 sweep.clear();
                 // Continue the placement stroke toward the upcoming return.
