@@ -253,11 +253,6 @@ public final class SprintBridge {
             CYCLE.tick(true, getVelocity(runner).y, false, true, false);
             startSegment();
         }
-        if (held() && (daoHeld() || daoBridge) && runner != null && runner.isSprinting()) {
-            // Dao Telly jumps once at the lip without the sprint-jump boost; a sprint
-            // launch carries 3+ blocks and leaves the 3-block row behind.
-            runner.setSprinting(false);
-        }
         beforePhysics = false;
         drainingTickInputs = false;
     }
@@ -631,7 +626,7 @@ public final class SprintBridge {
         }
         if (stage == Stage.RUN_UP || stage == Stage.RUN_UP_TAKEOFF || stage == Stage.RUN_UP_FLIGHT
                 || (openingLedge != null && stage == Stage.BRIDGE_FLIGHT && turnAngle() < 22.5)) {
-            return (key == options.keyBindForward && !(legacyLanding && flatCoast && stage == Stage.BRIDGE_FLIGHT)) || (key == options.keyBindSprint && !daoHeld()) || (key == options.keyBindJump && CYCLE.jump());
+            return (key == options.keyBindForward && !(legacyLanding && flatCoast && stage == Stage.BRIDGE_FLIGHT)) || key == options.keyBindSprint || (key == options.keyBindJump && CYCLE.jump());
         }
         if (chainedRow != null && CYCLE.stage() == Stage.BRIDGE_FLIGHT && !runner.onGround && turnAngle() < 15
                 && (key == options.keyBindLeft || key == options.keyBindRight || key == options.keyBindForward || key == options.keyBindBack)) {
@@ -679,7 +674,7 @@ public final class SprintBridge {
         if (key == options.keyBindForward) return forward();
         if (key == options.keyBindBack) return backwardKey();
         if (key == options.keyBindJump) return jumpKey();
-        if (key == options.keyBindSprint) return !daoHeld() && !daoBridge;
+        if (key == options.keyBindSprint) return true;
         if (steeringSideways()) return key == (steeringLeft ? options.keyBindLeft : options.keyBindRight);
         if (strafe() > 0) return key == (returnSign > 0 ? options.keyBindLeft : options.keyBindRight);
         return physical;
